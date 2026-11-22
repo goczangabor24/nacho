@@ -1,0 +1,14 @@
+{{define "content"}}
+<div class="card-head">
+  <p class="eyebrow">Signed in</p>
+  <h1>{{.User.DisplayName}}</h1>
+  <p class="lede">Role: {{.User.Role}} &middot; session valid until {{.Expires}}</p>
+</div>
+
+<p class="lede">Stock entry and history come next. Use the button below whenever
+the tablet changes hands.</p>
+
+<form method="post" action="/logout">
+  <button type="submit">Switch user</button>
+</form>
+{{end}}

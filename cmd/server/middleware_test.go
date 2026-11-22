@@ -112,7 +112,7 @@ func TestRequireAuthTreatsStoreFailureAs500(t *testing.T) {
 	}))
 
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, requestWithCookie("GET", "/api/entries", "some-token"))
+	handler.ServeHTTP(rec, requestWithCookie(http.MethodGet, "/api/entries", "some-token"))
 
 	if called {
 		t.Fatal("handler must not run when the store fails")

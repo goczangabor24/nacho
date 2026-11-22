@@ -10,9 +10,11 @@
 {{end}}
 
 <form method="post" action="/login">
+  <input type="hidden" name="next" value="{{.Next}}">
+
   <div class="field">
     <label for="username">Username</label>
-    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <input id="username" name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required>
   </div>
 
   <div class="field">

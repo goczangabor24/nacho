@@ -1,10 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"html/template"
 	"log"
 	"net/http"
 	"os"
@@ -12,13 +10,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gaborgoczan/nacho/internal/auth"
 	"github.com/gaborgoczan/nacho/internal/config"
 	"github.com/gaborgoczan/nacho/internal/database"
+	"github.com/gaborgoczan/nacho/internal/db"
 	"github.com/gaborgoczan/nacho/internal/static"
-	"github.com/gaborgoczan/nacho/internal/templates"
 )
-
-var tmpl = template.Must(template.ParseFS(templates.FS, "layout.html", "login.html"))
 
 func main() {
 	if err := run(); err != nil {
@@ -35,24 +32,42 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := database.Open(ctx, cfg.DatabaseURL)
+	sqlDB, err := database.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer sqlDB.Close()
+
+	pages, err := loadPages()
+	if err != nil {
+		return err
+	}
+
+	queries := db.New(sqlDB)
+	sessions := auth.NewSessionStore(queries, cfg.IdleTTL, cfg.SessionTTL)
+
+	app := &app{
+		cfg:      cfg,
+		queries:  queries,
+		sessions: sessions,
+		pages:    pages,
+		throttle: newLoginThrottle(time.Now),
+	}
 
 	mux := http.NewServeMux()
 
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static.FS)))
 
-	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
-		render(w, "layout", map[string]any{"Title": "Sign in"})
-	})
+	mux.HandleFunc("GET /login", app.loginPage)
+	mux.HandleFunc("POST /login", app.loginSubmit)
+	mux.HandleFunc("POST /logout", app.logout)
+
+	mux.Handle("GET /{$}", requireAuth(sessions, http.HandlerFunc(app.home)))
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		pingCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		if err := db.PingContext(pingCtx); err != nil {
+		if err := sqlDB.PingContext(pingCtx); err != nil {
 			log.Printf("healthz: %v", err)
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 			return
@@ -60,6 +75,8 @@ func run() error {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("ok\n"))
 	})
+
+	go deleteExpiredSessions(ctx, sessions)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -88,13 +105,25 @@ func run() error {
 	return srv.Shutdown(shutdownCtx)
 }
 
-func render(w http.ResponseWriter, name string, data any) {
-	var buf bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&buf, name, data); err != nil {
-		log.Printf("render %q: %v", name, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
-		return
+// deleteExpiredSessions clears dead rows once an hour. Lookup already rejects
+// expired tokens; this only stops the table from growing without bound.
+func deleteExpiredSessions(ctx context.Context, sessions *auth.SessionStore) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			deleted, err := sessions.DeleteExpired(ctx)
+			if err != nil {
+				log.Printf("sessions: delete expired: %v", err)
+				continue
+			}
+			if deleted > 0 {
+				log.Printf("sessions: deleted %d expired", deleted)
+			}
+		}
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	buf.WriteTo(w)
 }

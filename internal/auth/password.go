@@ -76,6 +76,13 @@ func ComparePassword(hash, password string) error {
 
 var DummyHash = mustHash("a-password-that-is-never-valid-like-this-one-here")
 
+// BurnPasswordComparison runs a real comparison against the dummy hash so a
+// missing user costs the same wall-clock time as a wrong password. Call it on
+// the "no such user" path and ignore the result; it never authenticates anyone.
+func BurnPasswordComparison(password string) {
+	_ = ComparePassword(DummyHash, password)
+}
+
 func mustHash(password string) string {
 	hash, err := HashPassword(password)
 	if err != nil {
