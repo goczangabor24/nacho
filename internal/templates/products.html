@@ -1,0 +1,56 @@
+{{define "cardclass"}}wide{{end}}
+{{define "content"}}
+<div class="card-head">
+  <p class="eyebrow">Master data</p>
+  <h1>Products</h1>
+  <p class="lede">Admins and managers maintain the catalog. Prices apply to future counts.</p>
+</div>
+
+{{if .Notice}}
+<p class="notice" role="status">{{.Notice}}</p>
+{{end}}
+
+<p class="actions">
+  <a class="button-link" href="/products/new">New product</a>
+</p>
+
+{{if .Products}}
+<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Unit of measure</th>
+        <th scope="col">Opening stock</th>
+        <th scope="col">Price per unit</th>
+        <th scope="col">Status</th>
+        <th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Products}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td>{{if eq .Unit "piece"}}Pieces{{else}}Liters{{end}}</td>
+        <td>{{qty .InitialStock}}</td>
+        <td>{{.PricePerUnit}}</td>
+        <td>{{if .Active}}Active{{else}}<span class="status-inactive">Inactive</span>{{end}}</td>
+        <td class="actions-cell">
+          <div class="row-actions">
+            <a class="row-action" href="/products/{{.ID}}/edit">Edit</a>
+            <form class="inline-form" method="post" action="/products/{{.ID}}/active">
+              <button class="row-action" type="submit">{{if .Active}}Deactivate{{else}}Activate{{end}}</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<p class="lede">No products yet. Add the first one.</p>
+{{end}}
+
+<p class="back"><a href="/">Back</a></p>
+{{end}}

@@ -1,0 +1,46 @@
+{{define "cardclass"}}wide{{end}}
+{{define "content"}}
+<div class="card-head">
+  <p class="eyebrow">{{if .IsEdit}}Master data{{else}}New product{{end}}</p>
+  <h1>{{if .IsEdit}}Edit product{{else}}New product{{end}}</h1>
+  {{if .IsEdit}}
+  <p class="lede">The unit is fixed once a product exists. Create a new product to change it.</p>
+  {{else}}
+  <p class="lede">Prices apply to future stock counts.</p>
+  {{end}}
+</div>
+
+{{if .Error}}
+<p class="error" role="alert">{{.Error}}</p>
+{{end}}
+
+<form method="post" action="{{if .IsEdit}}/products/{{.ProductID}}{{else}}/products{{end}}">
+  <div class="field">
+    <label for="name">Name</label>
+    <input id="name" name="name" value="{{.Form.Name}}" maxlength="80" autocomplete="off" required autofocus>
+  </div>
+
+  <div class="field">
+    <label for="unit">Unit</label>
+    <select id="unit" name="unit" {{if .IsEdit}}disabled{{end}}>
+      <option value="piece" {{if eq .Form.Unit "piece"}}selected{{end}}>Pieces</option>
+      <option value="liter" {{if eq .Form.Unit "liter"}}selected{{end}}>Liters</option>
+    </select>
+    {{if .IsEdit}}<input type="hidden" name="unit" value="{{.Form.Unit}}">{{end}}
+  </div>
+
+  <div class="field">
+    <label for="price">Price per unit</label>
+    <input id="price" name="price_per_unit" value="{{.Form.PricePerUnit}}" inputmode="numeric" autocomplete="off" required>
+  </div>
+
+  <div class="field">
+    <label for="stock">Initial stock</label>
+    <input id="stock" name="initial_stock" value="{{qty .Form.InitialStock}}" inputmode="decimal" autocomplete="off" required>
+  </div>
+
+  <button type="submit">{{if .IsEdit}}Save changes{{else}}Create product{{end}}</button>
+</form>
+
+<p class="back"><a href="/products">Cancel</a></p>
+{{end}}

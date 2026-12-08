@@ -9,6 +9,19 @@ import (
 	"time"
 )
 
+type Product struct {
+	ID           int64
+	Name         string
+	Unit         string
+	PricePerUnit string
+	InitialStock string
+	Active       bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	CreatedBy    sql.NullInt64
+	UpdatedBy    sql.NullInt64
+}
+
 type Session struct {
 	TokenHash  []byte
 	UserID     int64

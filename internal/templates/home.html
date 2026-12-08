@@ -8,6 +8,12 @@
 <p class="lede">Stock entry and history come next. Use the button below whenever
 the tablet changes hands.</p>
 
+{{if .CanManage}}
+<p class="actions">
+  <a class="button-link" href="/products">Manage products</a>
+</p>
+{{end}}
+
 <form method="post" action="/logout">
   <button type="submit">Switch user</button>
 </form>

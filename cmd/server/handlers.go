@@ -32,18 +32,21 @@ type loginData struct {
 }
 
 type homeData struct {
-	Title   string
-	User    auth.Session
-	Expires string
+	Title     string
+	User      auth.Session
+	Expires   string
+	CanManage bool
 }
 
 // loadPages parses one template set per page. The pages share layout.html but
 // each defines its own "content", so they cannot live in one template set.
 func loadPages() (map[string]*template.Template, error) {
-	pages := make(map[string]*template.Template, 2)
+	pages := make(map[string]*template.Template, 4)
 
-	for _, name := range []string{"login", "home"} {
-		t, err := template.ParseFS(templates.FS, "layout.html", name+".html")
+	for _, name := range []string{"login", "home", "products", "product_form"} {
+		t, err := template.New(name).
+			Funcs(template.FuncMap{"qty": formatQuantity}).
+			ParseFS(templates.FS, "layout.html", name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("parse %s template: %w", name, err)
 		}
@@ -201,9 +204,10 @@ func (a *app) home(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.render(w, http.StatusOK, "home", homeData{
-		Title:   "Stock",
-		User:    sess,
-		Expires: sess.ExpiresAt.Format("Mon 15:04"),
+		Title:     "Stock",
+		User:      sess,
+		Expires:   sess.ExpiresAt.Format("Mon 15:04"),
+		CanManage: sess.Role == auth.RoleAdmin || sess.Role == auth.RoleManager,
 	})
 }
 

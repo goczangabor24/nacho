@@ -55,20 +55,28 @@ func requireAuth(sessions SessionLookup, next http.Handler) http.Handler {
 }
 
 func requireRole(role string, next http.Handler) http.Handler {
+	return requireAnyRole([]string{role}, next)
+}
+
+// requireAnyRole allows the request when the session role matches any of the
+// listed roles. It must run after requireAuth.
+func requireAnyRole(roles []string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sess, ok := userFromContext(r.Context())
 		if !ok {
-			log.Print("requireRole: no session in context; route is missing requireAuth")
+			log.Print("requireAnyRole: no session in context; route is missing requireAuth")
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
 
-		if sess.Role != role {
-			denyForbidden(w, r)
-			return
+		for _, role := range roles {
+			if sess.Role == role {
+				next.ServeHTTP(w, r)
+				return
+			}
 		}
 
-		next.ServeHTTP(w, r)
+		denyForbidden(w, r)
 	})
 }
 

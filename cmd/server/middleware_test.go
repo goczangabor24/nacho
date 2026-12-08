@@ -214,6 +214,61 @@ func TestRequireRoleWithoutSessionFailsClosed(t *testing.T) {
 	}
 }
 
+func TestRequireAnyRoleAllowsListedRoles(t *testing.T) {
+	for _, role := range []string{auth.RoleAdmin, auth.RoleManager} {
+		t.Run(role, func(t *testing.T) {
+			session := auth.Session{UserID: 42, Role: role}
+			called := false
+			handler := requireAuth(&stubLookup{sess: session}, requireAnyRole(
+				[]string{auth.RoleAdmin, auth.RoleManager},
+				http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+					called = true
+				}),
+			))
+
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, requestWithCookie(http.MethodGet, "/products", "valid-token"))
+
+			if !called {
+				t.Fatalf("handler must run for role %q", role)
+			}
+			if rec.Code != http.StatusOK {
+				t.Fatalf("want 200, got %d", rec.Code)
+			}
+		})
+	}
+}
+
+func TestRequireAnyRoleRejectsUnlistedRole(t *testing.T) {
+	session := auth.Session{UserID: 42, Role: auth.RoleWaiter}
+	handler := requireAuth(&stubLookup{sess: session}, requireAnyRole(
+		[]string{auth.RoleAdmin, auth.RoleManager},
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			t.Fatal("handler must not run for an unlisted role")
+		}),
+	))
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, requestWithCookie(http.MethodGet, "/products", "valid-token"))
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("want 403, got %d", rec.Code)
+	}
+}
+
+func TestRequireAnyRoleWithoutSessionFailsClosed(t *testing.T) {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/products", nil)
+
+	requireAnyRole([]string{auth.RoleAdmin}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("handler must not run without a session in context")
+	})).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("want 500, got %d", rec.Code)
+	}
+}
+
 func TestSafeNext(t *testing.T) {
 	tests := []struct {
 		name string

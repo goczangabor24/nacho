@@ -117,7 +117,9 @@ Keycloak may use its own PostgreSQL database (prefer separate database and crede
 
 ## 8. Proposed data model — illustrative, not final
 
-> **Implemented so far (2026-11-21):** `users` and `sessions` only (`sql/schema`). The inventory entities below remain proposals pending the stock-keeping decisions in §3.
+> **Implemented so far (2026-12-08):** `users`, `sessions`, and `products` (`sql/schema`). The currency/product UI is server-rendered; the inventory-entry entities below remain proposals being implemented.
+>
+> **Confirmed product rules (2026-12-08):** A product has exactly one immutable unit, `piece` (whole numbers) or `liter` (decimals). Prices are whole currency units with no decimals. `price_per_unit` is snapshotted onto each inventory line so changing a price never rewrites historical sums. Current stock is derived from the last submitted closing stock; the first opening comes from an admin-entered `initial_stock`. Opening, current stock, units sold, and sum are computed, not stored. A shift is a 2-day handover period; waiters enter inbound, closing, the business date, and waiter names, while the submission timestamp and logged-in user are recorded server-side. Retrospective edits require the current user's password again and go to a separate correction log.
 
 Possible entities:
 
