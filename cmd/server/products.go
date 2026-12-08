@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log"
+	"math/big"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -229,6 +230,25 @@ func (a *app) productUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if form.Unit != product.Unit || !sameQuantity(form.InitialStock, product.InitialStock) {
+		used, err := a.queries.ProductHasSubmittedStock(r.Context(), product.ID)
+		if err != nil {
+			log.Printf("products: check stock history %d: %v", product.ID, err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+		if used {
+			data.Form = form
+			if form.Unit != product.Unit {
+				data.Error = "The unit can no longer be changed because this product has submitted stock counts."
+			} else {
+				data.Error = "Initial stock can no longer be changed because this product has submitted stock counts."
+			}
+			a.render(w, http.StatusBadRequest, "product_form", data)
+			return
+		}
+	}
+
 	taken, err := a.productNameTaken(r.Context(), form.Name, product.ID)
 	if err != nil {
 		log.Printf("products: check name: %v", err)
@@ -332,7 +352,7 @@ func (a *app) productDelete(w http.ResponseWriter, r *http.Request) {
 				Title:   "Delete product",
 				User:    sess,
 				Product: product,
-				Error:   "This product has stock history and cannot be deleted. Deactivate it instead.",
+				Error:   "This product is used by a stock count and cannot be deleted. Deactivate it instead.",
 			})
 			return
 		}
@@ -434,6 +454,17 @@ func formatQuantity(value string) string {
 		return "0"
 	}
 	return value
+}
+
+// sameQuantity compares two numeric strings without caring about formatting,
+// so "10" and "10.000" count as the same stock level.
+func sameQuantity(a, b string) bool {
+	left, leftOK := new(big.Rat).SetString(a)
+	right, rightOK := new(big.Rat).SetString(b)
+	if !leftOK || !rightOK {
+		return a == b
+	}
+	return left.Cmp(right) == 0
 }
 
 func (a *app) productNameTaken(ctx context.Context, name string, exceptID int64) (bool, error) {

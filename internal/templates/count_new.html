@@ -1,0 +1,27 @@
+{{define "content"}}
+<div class="card-head">
+  <p class="eyebrow">New count</p>
+  <h1>Start a stock count</h1>
+  <p class="lede">Enter the business date and the names of the waiters who worked this 2-day period.</p>
+</div>
+
+{{if .Error}}
+<p class="error" role="alert">{{.Error}}</p>
+{{end}}
+
+<form method="post" action="/counts">
+  <div class="field">
+    <label for="business_date">Business date</label>
+    <input id="business_date" name="business_date" type="date" value="{{.BusinessDate}}" required autofocus>
+  </div>
+
+  <div class="field">
+    <label for="waiter_names">Waiters who worked</label>
+    <input id="waiter_names" name="waiter_names" value="{{.WaiterNames}}" maxlength="200" autocomplete="off" placeholder="For example: Anna, Gabor" required>
+  </div>
+
+  <button type="submit">Start count</button>
+</form>
+
+<p class="back"><a href="/counts">Cancel</a></p>
+{{end}}

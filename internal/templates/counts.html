@@ -1,0 +1,51 @@
+{{define "cardclass"}}wide{{end}}
+{{define "content"}}
+<div class="card-head">
+  <p class="eyebrow">Stock</p>
+  <h1>Stock counts</h1>
+  <p class="lede">Each submitted count closes one 2-day shift. Opening stock comes from the previous submitted count.</p>
+</div>
+
+{{if .Notice}}
+<p class="notice" role="status">{{.Notice}}</p>
+{{end}}
+
+<p class="actions">
+  <a class="button-link" href="/counts/new">New count</a>
+</p>
+
+{{if .Counts}}
+<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col">Business date</th>
+        <th scope="col">Waiter names</th>
+        <th scope="col">Status</th>
+        <th scope="col">Entered by</th>
+        <th scope="col">Submitted</th>
+        <th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Counts}}
+      <tr>
+        <td>{{date .BusinessDate}}</td>
+        <td>{{.WaiterNames}}</td>
+        <td>{{if eq .Status "draft"}}<span class="status-draft">Draft</span>{{else}}Submitted{{end}}</td>
+        <td>{{.CreatedByName}}</td>
+        <td>{{if .SubmittedAt.Valid}}{{datetime .SubmittedAt.Time}}{{else}}&mdash;{{end}}</td>
+        <td class="actions-cell">
+          <a class="row-action" href="/counts/{{.ID}}">{{if eq .Status "draft"}}Resume{{else}}View{{end}}</a>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<p class="lede">No counts yet. Start the first one.</p>
+{{end}}
+
+<p class="back"><a href="/">Back</a></p>
+{{end}}

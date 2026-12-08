@@ -19,6 +19,7 @@ import (
 type app struct {
 	cfg      config.Config
 	queries  *db.Queries
+	sqlDB    *sql.DB
 	sessions *auth.SessionStore
 	pages    map[string]*template.Template
 	throttle *loginThrottle
@@ -41,11 +42,15 @@ type homeData struct {
 // loadPages parses one template set per page. The pages share layout.html but
 // each defines its own "content", so they cannot live in one template set.
 func loadPages() (map[string]*template.Template, error) {
-	pages := make(map[string]*template.Template, 4)
+	pages := make(map[string]*template.Template, 8)
 
-	for _, name := range []string{"login", "home", "products", "product_form", "product_delete"} {
+	for _, name := range []string{"login", "home", "products", "product_form", "product_delete", "counts", "count_new", "count"} {
 		t, err := template.New(name).
-			Funcs(template.FuncMap{"qty": formatQuantity}).
+			Funcs(template.FuncMap{
+				"qty":      formatQuantity,
+				"date":     formatDate,
+				"datetime": formatDateTime,
+			}).
 			ParseFS(templates.FS, "layout.html", name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("parse %s template: %w", name, err)

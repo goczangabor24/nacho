@@ -30,6 +30,29 @@ type Session struct {
 	LastSeenAt time.Time
 }
 
+type StockCount struct {
+	ID           int64
+	BusinessDate time.Time
+	WaiterNames  string
+	Status       string
+	CreatedBy    int64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	SubmittedBy  sql.NullInt64
+	SubmittedAt  sql.NullTime
+}
+
+type StockCountLine struct {
+	ID           int64
+	CountID      int64
+	ProductID    int64
+	Inbound      string
+	Closing      string
+	PricePerUnit sql.NullString
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
 type User struct {
 	ID           int64
 	Username     string

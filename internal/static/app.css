@@ -437,6 +437,68 @@ button.danger:hover {
   text-align: right;
 }
 
+.count-table td {
+  vertical-align: middle;
+}
+
+.table-input {
+  min-width: 92px;
+  min-height: 46px;
+  padding: 8px 10px;
+  font-size: 16px;
+  border-radius: 12px;
+}
+
+.hint {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.form-actions button {
+  flex: 1 1 200px;
+  margin-top: 0;
+}
+
+.negative-row td {
+  background: rgba(196, 0, 63, 0.22);
+}
+
+.warn-label {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--wine-bright);
+  color: var(--cream);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.notice.warn {
+  border-color: rgba(255, 154, 168, 0.7);
+  background: rgba(196, 0, 63, 0.35);
+}
+
+.status-draft {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.total {
+  margin: 18px 0 0;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: right;
+}
+
 .status-inactive {
   color: var(--muted);
 }

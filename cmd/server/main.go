@@ -49,6 +49,7 @@ func run() error {
 	app := &app{
 		cfg:      cfg,
 		queries:  queries,
+		sqlDB:    sqlDB,
 		sessions: sessions,
 		pages:    pages,
 		throttle: newLoginThrottle(time.Now),
@@ -78,6 +79,16 @@ func run() error {
 	mux.Handle("POST /products/{id}/active", masterData(app.productToggleActive))
 	mux.Handle("GET /products/{id}/delete", adminOnly(app.productDeletePage))
 	mux.Handle("POST /products/{id}/delete", adminOnly(app.productDelete))
+
+	authed := func(h http.HandlerFunc) http.Handler {
+		return requireAuth(sessions, h)
+	}
+	mux.Handle("GET /counts", authed(app.countsPage))
+	mux.Handle("GET /counts/new", authed(app.countNewPage))
+	mux.Handle("POST /counts", authed(app.countCreate))
+	mux.Handle("GET /counts/{id}", authed(app.countPage))
+	mux.Handle("POST /counts/{id}", authed(app.countSave))
+	mux.Handle("POST /counts/{id}/discard", authed(app.countDiscard))
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		pingCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)

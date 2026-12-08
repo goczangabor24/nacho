@@ -95,6 +95,24 @@ func TestFormatQuantity(t *testing.T) {
 	}
 }
 
+func TestSameQuantity(t *testing.T) {
+	tests := []struct {
+		left, right string
+		want        bool
+	}{
+		{"10", "10.000", true},
+		{"10.5", "10.500", true},
+		{"010.5", "10.5", true},
+		{"0", "0.000", true},
+		{"10", "10.001", false},
+	}
+	for _, tc := range tests {
+		if got := sameQuantity(tc.left, tc.right); got != tc.want {
+			t.Errorf("sameQuantity(%q, %q): want %t, got %t", tc.left, tc.right, tc.want, got)
+		}
+	}
+}
+
 func TestValidateProductForm(t *testing.T) {
 	tests := []struct {
 		name    string

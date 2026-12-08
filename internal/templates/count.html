@@ -1,0 +1,114 @@
+{{define "cardclass"}}wide{{end}}
+{{define "content"}}
+<div class="card-head">
+  <p class="eyebrow">{{if .IsDraft}}Draft count{{else}}Submitted count{{end}}</p>
+  <h1>{{date .Count.BusinessDate}}</h1>
+  <p class="lede">{{.Count.WaiterNames}} &middot; entered by {{.Count.CreatedByName}}{{if .Count.SubmittedAt.Valid}} &middot; submitted {{datetime .Count.SubmittedAt.Time}}{{if .Count.SubmittedByName.Valid}} by {{.Count.SubmittedByName.String}}{{end}}{{end}}</p>
+</div>
+
+{{if .Notice}}
+<p class="notice" role="status">{{.Notice}}</p>
+{{end}}
+
+{{if .Error}}
+<p class="error" role="alert">{{.Error}}</p>
+{{end}}
+
+{{if .Warnings}}
+<p class="notice warn" role="alert">Some lines have closing stock greater than opening plus inbound. Check the highlighted rows before submitting.</p>
+{{end}}
+
+{{if .CanEdit}}
+<form method="post" action="/counts/{{.Count.ID}}">
+  <div class="field">
+    <label for="business_date">Business date</label>
+    <input id="business_date" name="business_date" type="date" value="{{.BusinessDate}}" required>
+  </div>
+
+  <div class="field">
+    <label for="waiter_names">Waiters who worked</label>
+    <input id="waiter_names" name="waiter_names" value="{{.WaiterNames}}" maxlength="200" autocomplete="off" required>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table count-table">
+      <thead>
+        <tr>
+          <th scope="col">Product</th>
+          <th scope="col">Unit</th>
+          <th scope="col">Opening</th>
+          <th scope="col">Inbound</th>
+          <th scope="col">Closing</th>
+          <th scope="col">Price</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Products}}
+        <tr {{if .Negative}}class="negative-row"{{end}}>
+          <td>{{.Name}}{{if not .Active}} <span class="status-inactive">(inactive)</span>{{end}}</td>
+          <td>{{if eq .Unit "piece"}}Pieces{{else}}Liters{{end}}</td>
+          <td>{{qty .Opening}}</td>
+          <td><input class="table-input" name="inbound_{{.ID}}" value="{{.Inbound}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Inbound for {{.Name}}"></td>
+          <td><input class="table-input" name="closing_{{.ID}}" value="{{.Closing}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Closing for {{.Name}}"></td>
+          <td>{{.PricePerUnit}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <p class="hint">Leave both inbound and closing blank to skip a product. Skipped products keep their previous closing stock.</p>
+
+  <div class="form-actions">
+    <button type="submit" name="action" value="save">Save draft</button>
+    <button type="submit" name="action" value="submit">Submit count</button>
+    {{if .NeedsConfirm}}
+    <button class="danger" type="submit" name="action" value="submit" formaction="/counts/{{.Count.ID}}?confirm=1">Submit anyway</button>
+    {{end}}
+  </div>
+</form>
+
+<form method="post" action="/counts/{{.Count.ID}}/discard">
+  <button class="danger" type="submit">Discard draft</button>
+</form>
+
+{{if .Lines}}
+<p class="total">Saved draft total: {{qty .Total}}</p>
+{{end}}
+{{else}}
+<div class="table-wrap">
+  <table class="data-table count-table">
+    <thead>
+      <tr>
+        <th scope="col">Product</th>
+        <th scope="col">Unit</th>
+        <th scope="col">Opening</th>
+        <th scope="col">Inbound</th>
+        <th scope="col">Closing</th>
+        <th scope="col">Sold</th>
+        <th scope="col">Price</th>
+        <th scope="col">Sum</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Lines}}
+      <tr {{if .Negative}}class="negative-row"{{end}}>
+        <td>{{.Name}}</td>
+        <td>{{if eq .Unit "piece"}}Pieces{{else}}Liters{{end}}</td>
+        <td>{{qty .Opening}}</td>
+        <td>{{qty .Inbound}}</td>
+        <td>{{qty .Closing}}</td>
+        <td>{{qty .Sold}}{{if .Negative}} <span class="warn-label">check</span>{{end}}</td>
+        <td>{{.PricePerUnit}}</td>
+        <td>{{qty .LineSum}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+
+<p class="total">Total: {{qty .Total}}</p>
+{{end}}
+
+<p class="back"><a href="/counts">Back to counts</a></p>
+{{end}}

@@ -1,0 +1,179 @@
+-- name: CreateStockCount :one
+insert into stock_counts (business_date, waiter_names, created_by)
+values (sqlc.arg(business_date), sqlc.arg(waiter_names), sqlc.arg(created_by))
+returning id;
+
+-- name: GetStockCount :one
+select sc.id,
+       sc.business_date,
+       sc.waiter_names,
+       sc.status,
+       sc.created_by,
+       sc.created_at,
+       sc.updated_at,
+       sc.submitted_by,
+       sc.submitted_at,
+       u.display_name as created_by_name,
+       su.display_name as submitted_by_name
+from stock_counts sc
+join users u on u.id = sc.created_by
+left join users su on su.id = sc.submitted_by
+where sc.id = sqlc.arg(id);
+
+-- name: GetDraftStockCountByUser :one
+select id
+from stock_counts
+where created_by = sqlc.arg(created_by)
+  and status = 'draft';
+
+-- name: LockStockCount :one
+select status
+from stock_counts
+where id = sqlc.arg(id)
+for update;
+
+-- name: ListStockCounts :many
+select sc.id,
+       sc.business_date,
+       sc.waiter_names,
+       sc.status,
+       sc.created_by,
+       sc.created_at,
+       sc.submitted_by,
+       sc.submitted_at,
+       u.display_name as created_by_name,
+       su.display_name as submitted_by_name
+from stock_counts sc
+join users u on u.id = sc.created_by
+left join users su on su.id = sc.submitted_by
+where sc.status = 'submitted'
+   or sqlc.arg(see_all_drafts)::boolean
+   or sc.created_by = sqlc.arg(viewer_id)
+order by (sc.status = 'draft') desc, sc.submitted_at desc nulls last, sc.id desc;
+
+-- name: UpdateStockCountDraft :exec
+update stock_counts
+set business_date = sqlc.arg(business_date),
+    waiter_names = sqlc.arg(waiter_names),
+    updated_at = now()
+where id = sqlc.arg(id)
+  and status = 'draft';
+
+-- name: SubmitStockCount :execrows
+update stock_counts
+set status = 'submitted',
+    submitted_by = sqlc.arg(submitted_by),
+    submitted_at = now(),
+    updated_at = now()
+where id = sqlc.arg(id)
+  and status = 'draft';
+
+-- name: DeleteStockCountDraft :execrows
+delete from stock_counts
+where id = sqlc.arg(id)
+  and status = 'draft';
+
+-- name: DeleteStockCountLines :exec
+delete from stock_count_lines
+where count_id = sqlc.arg(count_id);
+
+-- name: InsertStockCountLine :exec
+insert into stock_count_lines (count_id, product_id, inbound, closing)
+values (sqlc.arg(count_id), sqlc.arg(product_id), sqlc.arg(inbound), sqlc.arg(closing));
+
+-- name: SnapshotStockCountPrices :exec
+update stock_count_lines l
+set price_per_unit = p.price_per_unit,
+    updated_at = now()
+from products p
+where p.id = l.product_id
+  and l.count_id = sqlc.arg(count_id);
+
+-- name: CountStockCountLines :one
+select count(*)
+from stock_count_lines
+where count_id = sqlc.arg(count_id);
+
+-- name: ListStockCountEntryProducts :many
+select p.id,
+       p.name,
+       p.unit,
+       p.active,
+       p.price_per_unit,
+       coalesce(prev.closing, p.initial_stock) as opening
+from products p
+left join lateral (
+    select l.closing
+    from stock_count_lines l
+    join stock_counts c on c.id = l.count_id
+    where l.product_id = p.id
+      and c.status = 'submitted'
+    order by c.submitted_at desc, c.id desc, l.id desc
+    limit 1
+) prev on true
+where p.active
+   or exists (
+       select 1
+       from stock_count_lines l
+       where l.count_id = sqlc.arg(count_id)
+         and l.product_id = p.id
+   )
+order by lower(p.name);
+
+-- name: ListStockCountLines :many
+with line_data as (
+    select l.id,
+           l.product_id,
+           p.name,
+           p.unit,
+           l.inbound,
+           l.closing,
+           coalesce(l.price_per_unit, p.price_per_unit) as price_per_unit,
+           (l.price_per_unit is not null)::boolean as price_frozen,
+           coalesce(prev.closing, p.initial_stock) as opening
+    from stock_count_lines l
+    join stock_counts c on c.id = l.count_id
+    join products p on p.id = l.product_id
+    left join lateral (
+        select l2.closing
+        from stock_count_lines l2
+        join stock_counts c2 on c2.id = l2.count_id
+        where l2.product_id = l.product_id
+          and c2.status = 'submitted'
+          and (
+              c.submitted_at is null
+              or (c2.submitted_at, c2.id) < (c.submitted_at, c.id)
+          )
+        order by c2.submitted_at desc, c2.id desc, l2.id desc
+        limit 1
+    ) prev on true
+    where l.count_id = sqlc.arg(count_id)
+),
+derived as (
+    select *,
+           (opening + inbound - closing)::numeric as sold
+    from line_data
+)
+select id,
+       product_id,
+       name,
+       unit,
+       inbound,
+       closing,
+       price_per_unit,
+       price_frozen,
+       opening,
+       sold,
+       (sold * price_per_unit)::numeric as line_sum,
+       (sold < 0)::boolean as negative
+from derived
+order by lower(name);
+
+-- name: ProductHasSubmittedStock :one
+select exists (
+    select 1
+    from stock_count_lines l
+    join stock_counts c on c.id = l.count_id
+    where l.product_id = sqlc.arg(product_id)
+      and c.status = 'submitted'
+);
