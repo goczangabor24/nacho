@@ -37,6 +37,7 @@ type homeData struct {
 	User      auth.Session
 	Expires   string
 	CanManage bool
+	CanAdmin  bool
 }
 
 // loadPages parses one template set per page. The pages share layout.html but
@@ -44,7 +45,7 @@ type homeData struct {
 func loadPages() (map[string]*template.Template, error) {
 	pages := make(map[string]*template.Template, 8)
 
-	for _, name := range []string{"login", "home", "products", "product_form", "product_delete", "counts", "count_new", "count"} {
+	for _, name := range []string{"login", "home", "products", "product_form", "product_delete", "counts", "count_new", "count", "unlock"} {
 		t, err := template.New(name).
 			Funcs(template.FuncMap{
 				"qty":      formatQuantity,
@@ -213,6 +214,7 @@ func (a *app) home(w http.ResponseWriter, r *http.Request) {
 		User:      sess,
 		Expires:   sess.ExpiresAt.Format("Mon 15:04"),
 		CanManage: sess.Role == auth.RoleAdmin || sess.Role == auth.RoleManager,
+		CanAdmin:  sess.Role == auth.RoleAdmin,
 	})
 }
 

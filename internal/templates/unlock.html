@@ -1,0 +1,57 @@
+{{define "content"}}
+<div class="card-head">
+  <p class="eyebrow">Admin</p>
+  <h1>Unlock sign-in</h1>
+  <p class="lede">Clear a person's failed sign-in count so they can try again immediately instead of waiting for the lockout to expire.</p>
+</div>
+
+{{if .Notice}}
+<p class="notice" role="status">{{.Notice}}</p>
+{{end}}
+
+{{if .Error}}
+<p class="error" role="alert">{{.Error}}</p>
+{{end}}
+
+<form method="post" action="/admin/unlock">
+  <div class="field">
+    <label for="username">Username</label>
+    <input id="username" name="username" value="{{.Username}}" maxlength="80" autocomplete="off" autocapitalize="none" spellcheck="false" required autofocus>
+  </div>
+  <button type="submit">Unlock</button>
+</form>
+
+<h2>Currently locked out</h2>
+
+{{if .Locked}}
+<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col">Username</th>
+        <th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Locked}}
+      <tr>
+        <td>{{.}}</td>
+        <td class="actions-cell">
+          <form class="inline-form" method="post" action="/admin/unlock">
+            <input type="hidden" name="username" value="{{.}}">
+            <button class="row-action" type="submit">Unlock</button>
+          </form>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<p class="lede">Nobody is locked out right now.</p>
+{{end}}
+
+<p class="hint spaced">Lockouts are kept in this server's memory and reset when it restarts.</p>
+
+<p class="back"><a href="/">Back</a></p>
+{{end}}

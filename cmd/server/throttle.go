@@ -3,6 +3,8 @@ package main
 import (
 	"net"
 	"net/http"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -73,6 +75,56 @@ func (t *loginThrottle) Success(key string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.failures, key)
+}
+
+// Unlock removes every failure record for username, regardless of the client
+// address that produced it, so an admin can let someone retry immediately.
+// It also resets counts below the limit, which gives the user a fresh window.
+func (t *loginThrottle) Unlock(username string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	suffix := "|" + strings.ToLower(strings.TrimSpace(username))
+
+	removed := 0
+	for key := range t.failures {
+		if strings.HasSuffix(key, suffix) {
+			delete(t.failures, key)
+			removed++
+		}
+	}
+	return removed
+}
+
+// LockedUsernames lists, once each and in order, the usernames that are
+// currently blocked. Expired records are cleaned up while scanning.
+func (t *loginThrottle) LockedUsernames() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	now := t.now()
+	seen := make(map[string]struct{})
+	for key, entry := range t.failures {
+		if now.After(entry.resetAt) {
+			delete(t.failures, key)
+			continue
+		}
+		if entry.count < loginMaxFailures {
+			continue
+		}
+		_, username, ok := strings.Cut(key, "|")
+		if !ok {
+			continue
+		}
+		seen[username] = struct{}{}
+	}
+
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func (t *loginThrottle) evictLocked(now time.Time) {

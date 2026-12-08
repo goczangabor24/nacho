@@ -79,6 +79,8 @@ func run() error {
 	mux.Handle("POST /products/{id}/active", masterData(app.productToggleActive))
 	mux.Handle("GET /products/{id}/delete", adminOnly(app.productDeletePage))
 	mux.Handle("POST /products/{id}/delete", adminOnly(app.productDelete))
+	mux.Handle("GET /admin/unlock", adminOnly(app.unlockPage))
+	mux.Handle("POST /admin/unlock", adminOnly(app.unlockSubmit))
 
 	authed := func(h http.HandlerFunc) http.Handler {
 		return requireAuth(sessions, h)

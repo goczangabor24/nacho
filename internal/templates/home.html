@@ -18,6 +18,12 @@ below whenever the tablet changes hands.</p>
 </p>
 {{end}}
 
+{{if .CanAdmin}}
+<p class="actions">
+  <a class="button-link" href="/admin/unlock">Unlock sign-in</a>
+</p>
+{{end}}
+
 <form method="post" action="/logout">
   <button type="submit">Switch user</button>
 </form>
