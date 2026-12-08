@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	loginMaxFailures   = 4
+	loginMaxFailures   = 3
 	loginFailureWindow = 5 * time.Minute
 	loginThrottleLimit = 1000 // start evicting stale entries above this
 )
