@@ -313,6 +313,99 @@ func TestProductDeleteWithStockCountIsRestricted(t *testing.T) {
 	}
 }
 
+func TestSoldOnlyEntryIntegration(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+
+	sqlDB, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { sqlDB.Close() })
+
+	ctx := context.Background()
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	t.Cleanup(func() { tx.Rollback() })
+
+	q := db.New(tx)
+	suffix := time.Now().UnixNano()
+
+	userID, err := q.CreateUser(ctx, db.CreateUserParams{
+		Username:     fmt.Sprintf("sold-test-%d", suffix),
+		DisplayName:  "Sold Test",
+		Role:         auth.RoleWaiter,
+		PasswordHash: "not-a-real-hash",
+	})
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+
+	productID, err := q.CreateProduct(ctx, db.CreateProductParams{
+		Name:         fmt.Sprintf("Sold Wine %d", suffix),
+		Unit:         productUnitLiter,
+		PricePerUnit: "3200",
+		InitialStock: "2.5",
+	})
+	if err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+
+	countID, err := q.CreateStockCount(ctx, db.CreateStockCountParams{
+		BusinessDate: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC),
+		WaiterNames:  "Anna",
+		CreatedBy:    userID,
+	})
+	if err != nil {
+		t.Fatalf("create count: %v", err)
+	}
+
+	products, err := q.ListStockCountEntryProducts(ctx, countID)
+	if err != nil {
+		t.Fatalf("entry products: %v", err)
+	}
+	entry, ok := entryFor(products, productID)
+	if !ok {
+		t.Fatal("product missing from entry products")
+	}
+
+	// A comma decimal and sold-only input must store the calculated closing.
+	lines, problems := parseCountLines(map[string][]string{
+		fmt.Sprintf("inbound_%d", productID): {"0,5"},
+		fmt.Sprintf("sold_%d", productID):    {"1,25"},
+	}, products)
+	if len(problems) != 0 {
+		t.Fatalf("unexpected problems: %+v", problems)
+	}
+	if len(lines) != 1 {
+		t.Fatalf("want one line, got %d", len(lines))
+	}
+	if lines[0].Inbound != "0.5" || lines[0].Sold != "1.25" || lines[0].Closing != "1.75" {
+		t.Fatalf("unexpected solved line: %+v", lines[0])
+	}
+
+	header := countHeader{BusinessDate: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), WaiterNames: "Anna"}
+	if err := saveCountDraft(ctx, q, countID, header, lines); err != nil {
+		t.Fatalf("save draft: %v", err)
+	}
+
+	saved, err := q.ListStockCountLines(ctx, countID)
+	if err != nil {
+		t.Fatalf("saved lines: %v", err)
+	}
+	line, ok := lineFor(saved, productID)
+	if !ok {
+		t.Fatal("saved line missing")
+	}
+	if line.Opening != entry.Opening || line.Inbound != "0.500" || line.Closing != "1.750" || line.Sold != "1.250" {
+		t.Fatalf("unexpected saved line: %+v", line)
+	}
+}
+
 func lineFor(lines []db.ListStockCountLinesRow, productID int64) (db.ListStockCountLinesRow, bool) {
 	for _, line := range lines {
 		if line.ProductID == productID {

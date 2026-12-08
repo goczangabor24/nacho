@@ -406,7 +406,7 @@ func validateProductForm(form productForm) (productForm, error) {
 	form.Name = strings.TrimSpace(form.Name)
 	form.Unit = strings.TrimSpace(form.Unit)
 	form.PricePerUnit = strings.TrimSpace(form.PricePerUnit)
-	form.InitialStock = strings.TrimSpace(form.InitialStock)
+	form.InitialStock = normalizeQuantity(form.InitialStock)
 
 	if form.Name == "" {
 		return form, errors.New("Enter a product name.")
@@ -440,6 +440,12 @@ func validateProductForm(form productForm) (productForm, error) {
 	}
 
 	return form, nil
+}
+
+// normalizeQuantity accepts a comma as the decimal separator, so tablet
+// keyboards set to a comma locale still work. Stored values use a dot.
+func normalizeQuantity(value string) string {
+	return strings.ReplaceAll(strings.TrimSpace(value), ",", ".")
 }
 
 // formatQuantity trims the insignificant zeros PostgreSQL adds to numeric

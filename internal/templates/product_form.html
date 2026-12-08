@@ -41,6 +41,7 @@
   <div class="field">
     <label for="stock">Initial stock</label>
     <input id="stock" name="initial_stock" value="{{qty .Form.InitialStock}}" inputmode="decimal" autocomplete="off" required>
+    <p class="hint">Both a dot and a comma work as the decimal separator.</p>
   </div>
 
   <button type="submit">{{if .IsEdit}}Save changes{{else}}Create product{{end}}</button>

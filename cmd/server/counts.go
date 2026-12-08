@@ -40,15 +40,19 @@ type countNewData struct {
 }
 
 type countEntryProduct struct {
-	ID           int64
-	Name         string
-	Unit         string
-	Active       bool
-	PricePerUnit string
-	Opening      string
-	Inbound      string
-	Closing      string
-	Negative     bool
+	ID               int64
+	Name             string
+	Unit             string
+	Active           bool
+	PricePerUnit     string
+	Opening          string
+	Inbound          string
+	Sold             string
+	Closing          string
+	Negative         bool
+	LineError        string
+	SuggestedClosing string
+	SuggestedSold    string
 }
 
 type countDetailData struct {
@@ -76,8 +80,19 @@ type countHeader struct {
 type countLineInput struct {
 	ProductID int64
 	Inbound   string
+	Sold      string
 	Closing   string
 }
+
+type countLineProblem struct {
+	ProductID        int64
+	Message          string
+	SuggestedClosing string
+	SuggestedSold    string
+}
+
+// maxStockQuantity is the largest value numeric(12, 3) can hold.
+var maxStockQuantity = big.NewRat(999_999_999_999, 1000)
 
 func (a *app) countsPage(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
@@ -256,7 +271,7 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 	if err := r.ParseForm(); err != nil {
-		a.renderCountFormError(w, r, sess, count, "Could not read that form. Please try again.")
+		a.renderCountFormError(w, r, sess, count, "Could not read that form. Please try again.", nil)
 		return
 	}
 
@@ -268,7 +283,7 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 
 	header, message := parseCountHeader(r)
 	if message != "" {
-		a.renderCountFormError(w, r, sess, count, message)
+		a.renderCountFormError(w, r, sess, count, message, nil)
 		return
 	}
 
@@ -279,13 +294,13 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lines, message := parseCountLines(r.PostForm, products)
-	if message != "" {
-		a.renderCountFormError(w, r, sess, count, message)
+	lines, problems := parseCountLines(r.PostForm, products)
+	if len(problems) > 0 {
+		a.renderCountFormError(w, r, sess, count, "", problems)
 		return
 	}
 	if action == "submit" && len(lines) == 0 {
-		a.renderCountFormError(w, r, sess, count, "Enter closing stock for at least one product before submitting.")
+		a.renderCountFormError(w, r, sess, count, "Enter inbound, sold, or closing stock for at least one product before submitting.", nil)
 		return
 	}
 
@@ -455,6 +470,7 @@ func (a *app) loadCountDetail(ctx context.Context, count db.GetStockCountRow, se
 		}
 		if line, ok := byProduct[product.ID]; ok {
 			row.Inbound = formatQuantity(line.Inbound)
+			row.Sold = formatQuantity(line.Sold)
 			row.Closing = formatQuantity(line.Closing)
 			row.Negative = line.Negative
 		}
@@ -464,7 +480,7 @@ func (a *app) loadCountDetail(ctx context.Context, count db.GetStockCountRow, se
 	return data, nil
 }
 
-func (a *app) renderCountFormError(w http.ResponseWriter, r *http.Request, sess auth.Session, count db.GetStockCountRow, message string) {
+func (a *app) renderCountFormError(w http.ResponseWriter, r *http.Request, sess auth.Session, count db.GetStockCountRow, message string, problems []countLineProblem) {
 	data, err := a.loadCountDetail(r.Context(), count, sess)
 	if err != nil {
 		log.Printf("counts: load for error %d: %v", count.ID, err)
@@ -472,6 +488,9 @@ func (a *app) renderCountFormError(w http.ResponseWriter, r *http.Request, sess 
 		return
 	}
 
+	if message == "" && len(problems) > 0 {
+		message = "Fix the highlighted lines before saving or submitting."
+	}
 	data.Error = message
 	if value := strings.TrimSpace(r.PostFormValue("business_date")); value != "" {
 		data.BusinessDate = value
@@ -479,14 +498,28 @@ func (a *app) renderCountFormError(w http.ResponseWriter, r *http.Request, sess 
 	if value := strings.TrimSpace(r.PostFormValue("waiter_names")); value != "" {
 		data.WaiterNames = value
 	}
+
+	byProduct := make(map[int64]countLineProblem, len(problems))
+	for _, problem := range problems {
+		byProduct[problem.ProductID] = problem
+	}
+
 	for i := range data.Products {
 		product := &data.Products[i]
 		suffix := strconv.FormatInt(product.ID, 10)
 		if value, ok := r.PostForm["inbound_"+suffix]; ok && len(value) > 0 {
 			product.Inbound = strings.TrimSpace(value[0])
 		}
+		if value, ok := r.PostForm["sold_"+suffix]; ok && len(value) > 0 {
+			product.Sold = strings.TrimSpace(value[0])
+		}
 		if value, ok := r.PostForm["closing_"+suffix]; ok && len(value) > 0 {
 			product.Closing = strings.TrimSpace(value[0])
+		}
+		if problem, ok := byProduct[product.ID]; ok {
+			product.LineError = problem.Message
+			product.SuggestedClosing = problem.SuggestedClosing
+			product.SuggestedSold = problem.SuggestedSold
 		}
 	}
 
@@ -580,41 +613,129 @@ func parseCountHeader(r *http.Request) (countHeader, string) {
 	return countHeader{BusinessDate: date, WaiterNames: names}, ""
 }
 
-func parseCountLines(values url.Values, products []db.ListStockCountEntryProductsRow) ([]countLineInput, string) {
+func parseCountLines(values url.Values, products []db.ListStockCountEntryProductsRow) ([]countLineInput, []countLineProblem) {
 	lines := make([]countLineInput, 0, len(products))
+	var problems []countLineProblem
 
 	for _, product := range products {
 		suffix := strconv.FormatInt(product.ID, 10)
-		inbound := strings.TrimSpace(values.Get("inbound_" + suffix))
-		closing := strings.TrimSpace(values.Get("closing_" + suffix))
+		inboundRaw := normalizeQuantity(values.Get("inbound_" + suffix))
+		soldRaw := normalizeQuantity(values.Get("sold_" + suffix))
+		closingRaw := normalizeQuantity(values.Get("closing_" + suffix))
 
-		if inbound == "" && closing == "" {
+		if inboundRaw == "" && soldRaw == "" && closingRaw == "" {
 			continue
 		}
-		if closing == "" {
-			return nil, fmt.Sprintf("Enter closing stock for %s, or leave both fields blank to skip it.", product.Name)
+
+		fail := func(message string) {
+			problems = append(problems, countLineProblem{ProductID: product.ID, Message: message})
 		}
-		if inbound == "" {
-			inbound = "0"
+
+		opening, ok := new(big.Rat).SetString(product.Opening)
+		if !ok {
+			fail(fmt.Sprintf("Opening stock for %s is invalid.", product.Name))
+			continue
 		}
-		if message := quantityError(inbound, product.Unit, "Inbound", product.Name); message != "" {
-			return nil, message
+
+		inbound := new(big.Rat)
+		if inboundRaw != "" {
+			parsed, message := parseQuantity(inboundRaw, product.Unit, "Inbound", product.Name, false)
+			if message != "" {
+				fail(message)
+				continue
+			}
+			inbound = parsed
 		}
-		if message := quantityError(closing, product.Unit, "Closing", product.Name); message != "" {
-			return nil, message
+
+		var sold, closing *big.Rat
+		if soldRaw != "" {
+			parsed, message := parseQuantity(soldRaw, product.Unit, "Sold", product.Name, true)
+			if message != "" {
+				fail(message)
+				continue
+			}
+			sold = parsed
+		}
+		if closingRaw != "" {
+			parsed, message := parseQuantity(closingRaw, product.Unit, "Closing", product.Name, false)
+			if message != "" {
+				fail(message)
+				continue
+			}
+			closing = parsed
+		}
+
+		switch {
+		case sold == nil && closing == nil:
+			// Only inbound was entered: stock arrived but nothing was sold.
+			sold = new(big.Rat)
+			closing = new(big.Rat).Add(opening, inbound)
+		case sold == nil:
+			// Closing was entered; calculate the implied sales.
+			sold = new(big.Rat).Sub(new(big.Rat).Add(opening, inbound), closing)
+		case closing == nil:
+			// Sold was entered; calculate the implied closing stock.
+			closing = new(big.Rat).Sub(new(big.Rat).Add(opening, inbound), sold)
+		default:
+			expectedClosing := new(big.Rat).Sub(new(big.Rat).Add(opening, inbound), sold)
+			if expectedClosing.Cmp(closing) != 0 {
+				soldFromClosing := new(big.Rat).Sub(new(big.Rat).Add(opening, inbound), closing)
+				problems = append(problems, countLineProblem{
+					ProductID: product.ID,
+					Message: fmt.Sprintf(
+						"%s: %s + %s - %s = %s, but closing is %s.",
+						product.Name,
+						formatRat(opening),
+						formatRat(inbound),
+						formatRat(sold),
+						formatRat(expectedClosing),
+						formatRat(closing),
+					),
+					SuggestedClosing: formatRat(expectedClosing),
+					SuggestedSold:    formatRat(soldFromClosing),
+				})
+				continue
+			}
+		}
+
+		if closing.Sign() < 0 {
+			fail(fmt.Sprintf(
+				"Sold for %s is more than opening plus inbound, so closing would be negative. Enter a smaller sold value or enter closing.",
+				product.Name,
+			))
+			continue
+		}
+		if closing.Cmp(maxStockQuantity) > 0 {
+			fail(fmt.Sprintf("Closing stock for %s is too large.", product.Name))
+			continue
 		}
 
 		lines = append(lines, countLineInput{
 			ProductID: product.ID,
-			Inbound:   inbound,
-			Closing:   closing,
+			Inbound:   formatRat(inbound),
+			Sold:      formatRat(sold),
+			Closing:   formatRat(closing),
 		})
 	}
 
-	return lines, ""
+	return lines, problems
 }
 
-func quantityError(value, unit, label, product string) string {
+func parseQuantity(value, unit, label, product string, allowNegative bool) (*big.Rat, string) {
+	if message := quantityError(value, unit, label, product, allowNegative); message != "" {
+		return nil, message
+	}
+	number, ok := new(big.Rat).SetString(value)
+	if !ok {
+		return nil, fmt.Sprintf("%s for %s is not a valid number.", label, product)
+	}
+	return number, ""
+}
+
+func quantityError(value, unit, label, product string, allowNegative bool) string {
+	if allowNegative {
+		value = strings.TrimPrefix(value, "-")
+	}
 	if unit == productUnitPiece {
 		if !productPieceStockPattern.MatchString(value) {
 			return fmt.Sprintf("%s for %s must be a whole number.", label, product)
@@ -625,6 +746,10 @@ func quantityError(value, unit, label, product string) string {
 		return fmt.Sprintf("%s for %s must be a number with up to 3 decimals.", label, product)
 	}
 	return ""
+}
+
+func formatRat(value *big.Rat) string {
+	return formatQuantity(value.FloatString(3))
 }
 
 func canManageStockCounts(sess auth.Session) bool {

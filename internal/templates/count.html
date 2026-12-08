@@ -38,26 +38,43 @@
           <th scope="col">Unit</th>
           <th scope="col">Opening</th>
           <th scope="col">Inbound</th>
+          <th scope="col">Sold</th>
           <th scope="col">Closing</th>
           <th scope="col">Price</th>
         </tr>
       </thead>
       <tbody>
         {{range .Products}}
-        <tr {{if .Negative}}class="negative-row"{{end}}>
+        <tr{{if .Negative}} class="negative-row"{{else if .LineError}} class="invalid-row"{{end}}>
           <td>{{.Name}}{{if not .Active}} <span class="status-inactive">(inactive)</span>{{end}}</td>
           <td>{{if eq .Unit "piece"}}Pieces{{else}}Liters{{end}}</td>
           <td>{{qty .Opening}}</td>
-          <td><input class="table-input" name="inbound_{{.ID}}" value="{{.Inbound}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Inbound for {{.Name}}"></td>
-          <td><input class="table-input" name="closing_{{.ID}}" value="{{.Closing}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Closing for {{.Name}}"></td>
+          <td><input id="inbound_{{.ID}}" class="table-input" name="inbound_{{.ID}}" value="{{.Inbound}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Inbound for {{.Name}}"></td>
+          <td><input id="sold_{{.ID}}" class="table-input" name="sold_{{.ID}}" value="{{.Sold}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Sold for {{.Name}}"></td>
+          <td><input id="closing_{{.ID}}" class="table-input" name="closing_{{.ID}}" value="{{.Closing}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Closing for {{.Name}}"></td>
           <td>{{.PricePerUnit}}</td>
         </tr>
+        {{if .LineError}}
+        <tr class="line-error-row">
+          <td colspan="7">
+            <p class="line-error">{{.LineError}}</p>
+            {{if or .SuggestedClosing .SuggestedSold}}
+            <div class="suggestions">
+              {{if .SuggestedClosing}}<button type="button" class="suggestion" data-fill="closing_{{.ID}}" data-value="{{.SuggestedClosing}}">Use closing {{qty .SuggestedClosing}}</button>{{end}}
+              {{if .SuggestedSold}}<button type="button" class="suggestion" data-fill="sold_{{.ID}}" data-value="{{.SuggestedSold}}">Use sold {{qty .SuggestedSold}}</button>{{end}}
+            </div>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
         {{end}}
       </tbody>
     </table>
   </div>
 
-  <p class="hint">Leave both inbound and closing blank to skip a product. Skipped products keep their previous closing stock.</p>
+  <p class="hint">Leave all three blank to skip a product. Inbound blank counts as 0.
+  Opening + inbound - sold = closing: enter sold, closing, or both, and the other value is
+  calculated. Both a dot and a comma work as the decimal separator.</p>
 
   <div class="form-actions">
     <button type="submit" name="action" value="save">Save draft</button>
@@ -71,6 +88,17 @@
 <form method="post" action="/counts/{{.Count.ID}}/discard">
   <button class="danger" type="submit">Discard draft</button>
 </form>
+
+<script>
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-fill]");
+    if (!button) return;
+    var input = document.getElementById(button.getAttribute("data-fill"));
+    if (!input) return;
+    input.value = button.getAttribute("data-value");
+    input.focus();
+  });
+</script>
 
 {{if .Lines}}
 <p class="total">Saved draft total: {{qty .Total}}</p>

@@ -478,8 +478,47 @@ button.danger:hover {
   margin-top: 0;
 }
 
-.negative-row td {
+.negative-row td,
+.invalid-row td {
   background: rgba(196, 0, 63, 0.22);
+}
+
+.line-error-row td {
+  padding-top: 0;
+  border-bottom: 0;
+}
+
+.line-error {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ff9aa8;
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.suggestion {
+  min-height: 0;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+  border: 1px solid rgba(255, 242, 167, 0.45);
+  border-radius: 999px;
+  background: rgba(255, 242, 167, 0.08);
+  box-shadow: none;
+}
+
+.suggestion:hover {
+  filter: brightness(1.15);
+  box-shadow: none;
 }
 
 .warn-label {
