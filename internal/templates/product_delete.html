@@ -1,0 +1,43 @@
+{{define "cardclass"}}wide{{end}}
+{{define "content"}}
+<div class="card-head">
+  <p class="eyebrow">Master data</p>
+  <h1>Delete product</h1>
+  <p class="lede">This permanently removes the product from the catalog.</p>
+</div>
+
+{{if .Error}}
+<p class="error" role="alert">{{.Error}}</p>
+{{end}}
+
+<dl class="details">
+  <div>
+    <dt>Name</dt>
+    <dd>{{.Product.Name}}</dd>
+  </div>
+  <div>
+    <dt>Unit of measure</dt>
+    <dd>{{if eq .Product.Unit "piece"}}Pieces{{else}}Liters{{end}}</dd>
+  </div>
+  <div>
+    <dt>Opening stock</dt>
+    <dd>{{qty .Product.InitialStock}}</dd>
+  </div>
+  <div>
+    <dt>Price per unit</dt>
+    <dd>{{.Product.PricePerUnit}}</dd>
+  </div>
+  <div>
+    <dt>Status</dt>
+    <dd>{{if .Product.Active}}Active{{else}}Inactive{{end}}</dd>
+  </div>
+</dl>
+
+{{if not .Error}}
+<form method="post" action="/products/{{.Product.ID}}/delete">
+  <button class="danger" type="submit">Delete product</button>
+</form>
+{{end}}
+
+<p class="back"><a href="/products">Cancel</a></p>
+{{end}}

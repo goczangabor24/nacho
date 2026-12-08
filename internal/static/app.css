@@ -397,6 +397,46 @@ button:focus-visible {
   text-decoration-thickness: 2px;
 }
 
+.row-action.danger {
+  color: #ff9aa8;
+}
+
+button.danger {
+  border-color: #c4003f;
+  background: var(--wine-bright);
+  color: var(--cream);
+  box-shadow: 0 16px 32px -20px rgba(196, 0, 63, 0.7);
+}
+
+button.danger:hover {
+  box-shadow: 0 20px 38px -20px rgba(196, 0, 63, 0.85);
+}
+
+.details {
+  margin: 24px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.details > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.details dt {
+  color: var(--muted);
+}
+
+.details dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
 .status-inactive {
   color: var(--muted);
 }

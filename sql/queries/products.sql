@@ -21,6 +21,7 @@ order by lower(name);
 -- name: UpdateProduct :exec
 update products
 set name = sqlc.arg(name),
+    unit = sqlc.arg(unit),
     price_per_unit = sqlc.arg(price_per_unit),
     initial_stock = sqlc.arg(initial_stock),
     updated_by = sqlc.arg(actor_id),
@@ -32,4 +33,8 @@ update products
 set active = sqlc.arg(active),
     updated_by = sqlc.arg(actor_id),
     updated_at = now()
+where id = sqlc.arg(id);
+
+-- name: DeleteProduct :exec
+delete from products
 where id = sqlc.arg(id);

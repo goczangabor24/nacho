@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -63,8 +64,9 @@ func TestProductQueriesIntegration(t *testing.T) {
 
 	err = queries.UpdateProduct(ctx, db.UpdateProductParams{
 		Name:         name,
+		Unit:         "liter",
 		PricePerUnit: "4",
-		InitialStock: "10",
+		InitialStock: "10.5",
 		ID:           id,
 	})
 	if err != nil {
@@ -80,16 +82,38 @@ func TestProductQueriesIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get after update: %v", err)
 	}
-	if product.PricePerUnit != "4" || product.InitialStock != "10.000" || product.Active {
+	if product.Unit != "liter" || product.PricePerUnit != "4" || product.InitialStock != "10.500" || product.Active {
 		t.Fatalf("update not persisted: %+v", product)
+	}
+
+	// A second product proves delete removes only the requested row.
+	otherName := fmt.Sprintf("Wine %d", time.Now().UnixNano())
+	otherID, err := queries.CreateProduct(ctx, db.CreateProductParams{
+		Name:         otherName,
+		Unit:         "piece",
+		PricePerUnit: "1",
+		InitialStock: "0",
+	})
+	if err != nil {
+		t.Fatalf("create other: %v", err)
+	}
+
+	if err := queries.DeleteProduct(ctx, id); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if _, err := queries.GetProduct(ctx, id); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("deleted product must be gone, got %v", err)
+	}
+	if _, err := queries.GetProduct(ctx, otherID); err != nil {
+		t.Fatalf("delete removed the wrong product: %v", err)
 	}
 
 	// Names are unique regardless of case. This statement aborts the
 	// transaction, so it must come last; the deferred rollback cleans up.
 	_, err = queries.CreateProduct(ctx, db.CreateProductParams{
-		Name:         strings.ToLower(name),
+		Name:         strings.ToLower(otherName),
 		Unit:         "liter",
-		PricePerUnit: "1.00",
+		PricePerUnit: "1",
 		InitialStock: "0",
 	})
 	if !isUniqueViolation(err) {

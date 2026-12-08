@@ -1,9 +1,83 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/gaborgoczan/nacho/internal/auth"
 )
+
+func TestCanChangeProductUnit(t *testing.T) {
+	if !canChangeProductUnit(auth.Session{Role: auth.RoleAdmin}) {
+		t.Fatal("admins must be allowed to change units")
+	}
+	for _, role := range []string{auth.RoleManager, auth.RoleWaiter, ""} {
+		if canChangeProductUnit(auth.Session{Role: role}) {
+			t.Fatalf("role %q must not change units", role)
+		}
+	}
+}
+
+func TestReadProductFormRejectsManagerUnitChange(t *testing.T) {
+	a := newTestApp(t)
+
+	rec := httptest.NewRecorder()
+	req := productFormRequest(t, url.Values{
+		"name":           {"Beer"},
+		"unit":           {"liter"},
+		"price_per_unit": {"3"},
+		"initial_stock":  {"1.5"},
+	})
+
+	if _, ok := a.readProductForm(rec, req, productFormData{IsEdit: true, ProductID: 1}, "piece", false); ok {
+		t.Fatal("manager unit change must be rejected")
+	}
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("want 403, got %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "Only an admin can change the unit of measure.") {
+		t.Fatalf("missing explanation in body: %s", rec.Body.String())
+	}
+}
+
+func TestReadProductFormAllowsAdminUnitChange(t *testing.T) {
+	a := newTestApp(t)
+
+	rec := httptest.NewRecorder()
+	req := productFormRequest(t, url.Values{
+		"name":           {"Beer"},
+		"unit":           {"liter"},
+		"price_per_unit": {"3"},
+		"initial_stock":  {"1.5"},
+	})
+
+	form, ok := a.readProductForm(rec, req, productFormData{IsEdit: true, ProductID: 1}, "piece", true)
+	if !ok {
+		t.Fatalf("admin unit change must be accepted, got status %d", rec.Code)
+	}
+	if form.Unit != "liter" {
+		t.Fatalf("unit: want liter, got %q", form.Unit)
+	}
+}
+
+func productFormRequest(t *testing.T, values url.Values) *http.Request {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/products/1", strings.NewReader(values.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return req
+}
+
+func newTestApp(t *testing.T) *app {
+	t.Helper()
+	pages, err := loadPages()
+	if err != nil {
+		t.Fatalf("load pages: %v", err)
+	}
+	return &app{pages: pages}
+}
 
 func TestFormatQuantity(t *testing.T) {
 	tests := map[string]string{

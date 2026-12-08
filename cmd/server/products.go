@@ -33,10 +33,11 @@ var (
 )
 
 type productsData struct {
-	Title    string
-	User     auth.Session
-	Products []db.Product
-	Notice   string
+	Title     string
+	User      auth.Session
+	Products  []db.Product
+	Notice    string
+	CanDelete bool
 }
 
 type productForm struct {
@@ -47,12 +48,20 @@ type productForm struct {
 }
 
 type productFormData struct {
-	Title     string
-	User      auth.Session
-	Error     string
-	Form      productForm
-	IsEdit    bool
-	ProductID int64
+	Title         string
+	User          auth.Session
+	Error         string
+	Form          productForm
+	IsEdit        bool
+	ProductID     int64
+	CanChangeUnit bool
+}
+
+type productDeleteData struct {
+	Title   string
+	User    auth.Session
+	Product db.Product
+	Error   string
 }
 
 func (a *app) productsPage(w http.ResponseWriter, r *http.Request) {
@@ -78,13 +87,16 @@ func (a *app) productsPage(w http.ResponseWriter, r *http.Request) {
 		notice = "Product updated."
 	case "active":
 		notice = "Product status updated."
+	case "deleted":
+		notice = "Product deleted."
 	}
 
 	a.render(w, http.StatusOK, "products", productsData{
-		Title:    "Products",
-		User:     sess,
-		Products: products,
-		Notice:   notice,
+		Title:     "Products",
+		User:      sess,
+		Products:  products,
+		Notice:    notice,
+		CanDelete: sess.Role == auth.RoleAdmin,
 	})
 }
 
@@ -123,7 +135,7 @@ func (a *app) productCreate(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
-	form, ok := a.readProductForm(w, r, data, "")
+	form, ok := a.readProductForm(w, r, data, "", false)
 	if !ok {
 		return
 	}
@@ -177,10 +189,11 @@ func (a *app) productEditPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.render(w, http.StatusOK, "product_form", productFormData{
-		Title:     "Edit product",
-		User:      sess,
-		IsEdit:    true,
-		ProductID: product.ID,
+		Title:         "Edit product",
+		User:          sess,
+		IsEdit:        true,
+		ProductID:     product.ID,
+		CanChangeUnit: canChangeProductUnit(sess),
 		Form: productForm{
 			Name:         product.Name,
 			Unit:         product.Unit,
@@ -204,15 +217,14 @@ func (a *app) productUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := productFormData{
-		Title:     "Edit product",
-		User:      sess,
-		IsEdit:    true,
-		ProductID: product.ID,
+		Title:         "Edit product",
+		User:          sess,
+		IsEdit:        true,
+		ProductID:     product.ID,
+		CanChangeUnit: canChangeProductUnit(sess),
 	}
 
-	// The unit is immutable: ignore whatever the form posted and keep the
-	// stored unit. Changing it would reinterpret all historical quantities.
-	form, ok := a.readProductForm(w, r, data, product.Unit)
+	form, ok := a.readProductForm(w, r, data, product.Unit, data.CanChangeUnit)
 	if !ok {
 		return
 	}
@@ -232,6 +244,7 @@ func (a *app) productUpdate(w http.ResponseWriter, r *http.Request) {
 
 	err = a.queries.UpdateProduct(r.Context(), db.UpdateProductParams{
 		Name:         form.Name,
+		Unit:         form.Unit,
 		PricePerUnit: form.PricePerUnit,
 		InitialStock: form.InitialStock,
 		ActorID:      actorID(sess),
@@ -279,9 +292,62 @@ func (a *app) productToggleActive(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/products?saved=active", http.StatusSeeOther)
 }
 
-// readProductForm parses, validates, and re-renders the form on failure. A
-// non-empty fixedUnit overrides the posted unit (used to keep units immutable).
-func (a *app) readProductForm(w http.ResponseWriter, r *http.Request, data productFormData, fixedUnit string) (productForm, bool) {
+func (a *app) productDeletePage(w http.ResponseWriter, r *http.Request) {
+	sess, ok := userFromContext(r.Context())
+	if !ok {
+		log.Print("productDeletePage: no session in context; route is missing requireAuth")
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	product, ok := a.productOr404(w, r)
+	if !ok {
+		return
+	}
+
+	a.render(w, http.StatusOK, "product_delete", productDeleteData{
+		Title:   "Delete product",
+		User:    sess,
+		Product: product,
+	})
+}
+
+func (a *app) productDelete(w http.ResponseWriter, r *http.Request) {
+	sess, ok := userFromContext(r.Context())
+	if !ok {
+		log.Print("productDelete: no session in context; route is missing requireAuth")
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	product, ok := a.productOr404(w, r)
+	if !ok {
+		return
+	}
+
+	err := a.queries.DeleteProduct(r.Context(), product.ID)
+	if err != nil {
+		if isForeignKeyViolation(err) {
+			a.render(w, http.StatusConflict, "product_delete", productDeleteData{
+				Title:   "Delete product",
+				User:    sess,
+				Product: product,
+				Error:   "This product has stock history and cannot be deleted. Deactivate it instead.",
+			})
+			return
+		}
+		log.Printf("products: delete %d: %v", product.ID, err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	http.Redirect(w, r, "/products?saved=deleted", http.StatusSeeOther)
+}
+
+// readProductForm parses, validates, and re-renders the form on failure. When a
+// storedUnit is given, a different posted unit is rejected unless canChangeUnit
+// is true; managers keep the stored unit (used to keep units admin-only).
+func (a *app) readProductForm(w http.ResponseWriter, r *http.Request, data productFormData, storedUnit string, canChangeUnit bool) (productForm, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if err := r.ParseForm(); err != nil {
 		data.Error = "Could not read that form. Please try again."
@@ -295,8 +361,14 @@ func (a *app) readProductForm(w http.ResponseWriter, r *http.Request, data produ
 		PricePerUnit: r.PostFormValue("price_per_unit"),
 		InitialStock: r.PostFormValue("initial_stock"),
 	}
-	if fixedUnit != "" {
-		form.Unit = fixedUnit
+	if storedUnit != "" && !canChangeUnit {
+		if strings.TrimSpace(form.Unit) != storedUnit {
+			data.Form = form
+			data.Error = "Only an admin can change the unit of measure."
+			a.render(w, http.StatusForbidden, "product_form", data)
+			return productForm{}, false
+		}
+		form.Unit = storedUnit
 	}
 
 	form, err := validateProductForm(form)
@@ -401,7 +473,16 @@ func actorID(sess auth.Session) sql.NullInt64 {
 	return sql.NullInt64{Int64: sess.UserID, Valid: true}
 }
 
+func canChangeProductUnit(sess auth.Session) bool {
+	return sess.Role == auth.RoleAdmin
+}
+
 func isUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+func isForeignKeyViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503"
 }

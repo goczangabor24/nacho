@@ -41,6 +41,9 @@
             <form class="inline-form" method="post" action="/products/{{.ID}}/active">
               <button class="row-action" type="submit">{{if .Active}}Deactivate{{else}}Activate{{end}}</button>
             </form>
+            {{if $.CanDelete}}
+            <a class="row-action danger" href="/products/{{.ID}}/delete">Delete</a>
+            {{end}}
           </div>
         </td>
       </tr>

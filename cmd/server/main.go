@@ -67,12 +67,17 @@ func run() error {
 	masterData := func(h http.HandlerFunc) http.Handler {
 		return requireAuth(sessions, requireAnyRole([]string{auth.RoleAdmin, auth.RoleManager}, h))
 	}
+	adminOnly := func(h http.HandlerFunc) http.Handler {
+		return requireAuth(sessions, requireAnyRole([]string{auth.RoleAdmin}, h))
+	}
 	mux.Handle("GET /products", masterData(app.productsPage))
 	mux.Handle("GET /products/new", masterData(app.productNewPage))
 	mux.Handle("POST /products", masterData(app.productCreate))
 	mux.Handle("GET /products/{id}/edit", masterData(app.productEditPage))
 	mux.Handle("POST /products/{id}", masterData(app.productUpdate))
 	mux.Handle("POST /products/{id}/active", masterData(app.productToggleActive))
+	mux.Handle("GET /products/{id}/delete", adminOnly(app.productDeletePage))
+	mux.Handle("POST /products/{id}/delete", adminOnly(app.productDelete))
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		pingCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)

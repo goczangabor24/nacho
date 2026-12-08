@@ -37,6 +37,16 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (i
 	return id, err
 }
 
+const deleteProduct = `-- name: DeleteProduct :exec
+delete from products
+where id = $1
+`
+
+func (q *Queries) DeleteProduct(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteProduct, id)
+	return err
+}
+
 const getProduct = `-- name: GetProduct :one
 select id, name, unit, price_per_unit, initial_stock, active, created_at, updated_at, created_by, updated_by
 from products
@@ -147,15 +157,17 @@ func (q *Queries) SetProductActive(ctx context.Context, arg SetProductActivePara
 const updateProduct = `-- name: UpdateProduct :exec
 update products
 set name = $1,
-    price_per_unit = $2,
-    initial_stock = $3,
-    updated_by = $4,
+    unit = $2,
+    price_per_unit = $3,
+    initial_stock = $4,
+    updated_by = $5,
     updated_at = now()
-where id = $5
+where id = $6
 `
 
 type UpdateProductParams struct {
 	Name         string
+	Unit         string
 	PricePerUnit string
 	InitialStock string
 	ActorID      sql.NullInt64
@@ -165,6 +177,7 @@ type UpdateProductParams struct {
 func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) error {
 	_, err := q.db.ExecContext(ctx, updateProduct,
 		arg.Name,
+		arg.Unit,
 		arg.PricePerUnit,
 		arg.InitialStock,
 		arg.ActorID,

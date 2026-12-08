@@ -4,7 +4,11 @@
   <p class="eyebrow">{{if .IsEdit}}Master data{{else}}New product{{end}}</p>
   <h1>{{if .IsEdit}}Edit product{{else}}New product{{end}}</h1>
   {{if .IsEdit}}
-  <p class="lede">The unit is fixed once a product exists. Create a new product to change it.</p>
+    {{if .CanChangeUnit}}
+    <p class="lede">Changing the unit reinterprets the opening stock and price. Only an admin can do this.</p>
+    {{else}}
+    <p class="lede">Only an admin can change the unit of measure.</p>
+    {{end}}
   {{else}}
   <p class="lede">Prices apply to future stock counts.</p>
   {{end}}
@@ -22,11 +26,11 @@
 
   <div class="field">
     <label for="unit">Unit</label>
-    <select id="unit" name="unit" {{if .IsEdit}}disabled{{end}}>
+    <select id="unit" name="unit" {{if and .IsEdit (not .CanChangeUnit)}}disabled{{end}}>
       <option value="piece" {{if eq .Form.Unit "piece"}}selected{{end}}>Pieces</option>
       <option value="liter" {{if eq .Form.Unit "liter"}}selected{{end}}>Liters</option>
     </select>
-    {{if .IsEdit}}<input type="hidden" name="unit" value="{{.Form.Unit}}">{{end}}
+    {{if and .IsEdit (not .CanChangeUnit)}}<input type="hidden" name="unit" value="{{.Form.Unit}}">{{end}}
   </div>
 
   <div class="field">
