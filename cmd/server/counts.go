@@ -25,10 +25,11 @@ var (
 )
 
 type countsData struct {
-	Title  string
-	User   auth.Session
-	Counts []db.ListStockCountsRow
-	Notice string
+	Title     string
+	User      auth.Session
+	Counts    []db.ListStockCountsRow
+	Notice    string
+	CanExport bool
 }
 
 type countNewData struct {
@@ -61,6 +62,7 @@ type countDetailData struct {
 	Count         db.GetStockCountRow
 	IsDraft       bool
 	CanEdit       bool
+	CanExport     bool
 	BusinessDate  string
 	WaiterNames   string
 	LastSubmitted string
@@ -181,10 +183,11 @@ func (a *app) countsPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.render(w, http.StatusOK, "counts", countsData{
-		Title:  "Stock counts",
-		User:   sess,
-		Counts: counts,
-		Notice: notice,
+		Title:     "Stock counts",
+		User:      sess,
+		Counts:    counts,
+		Notice:    notice,
+		CanExport: canManageStockCounts(sess),
 	})
 }
 
@@ -503,6 +506,7 @@ func (a *app) loadCountDetail(ctx context.Context, count db.GetStockCountRow, se
 		Count:        count,
 		IsDraft:      count.Status == "draft",
 		CanEdit:      count.Status == "draft" && canEditStockCount(sess, count.CreatedBy),
+		CanExport:    count.Status != "draft" && canManageStockCounts(sess),
 		BusinessDate: count.BusinessDate.Format(businessDateLayout),
 		WaiterNames:  count.WaiterNames,
 	}

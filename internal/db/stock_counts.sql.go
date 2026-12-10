@@ -544,6 +544,147 @@ func (q *Queries) ListStockCounts(ctx context.Context, arg ListStockCountsParams
 	return items, nil
 }
 
+const listSubmittedStockCountsForExport = `-- name: ListSubmittedStockCountsForExport :many
+with line_data as (
+    select c.id as count_id,
+           c.business_date,
+           c.waiter_names,
+           c.submitted_at,
+           u.display_name as created_by_name,
+           su.display_name as submitted_by_name,
+           l.id as line_id,
+           l.product_id,
+           p.name,
+           p.unit,
+           l.inbound,
+           l.closing,
+           coalesce(l.price_per_unit, p.price_per_unit) as price_per_unit,
+           coalesce(prev.closing, p.initial_stock) as opening,
+           (select count(*)
+            from stock_count_corrections cc
+            where cc.count_id = c.id) as correction_count
+    from stock_counts c
+    join users u on u.id = c.created_by
+    left join users su on su.id = c.submitted_by
+    join stock_count_lines l on l.count_id = c.id
+    join products p on p.id = l.product_id
+    left join lateral (
+        select l2.closing
+        from stock_count_lines l2
+        join stock_counts c2 on c2.id = l2.count_id
+        where l2.product_id = l.product_id
+          and l2.closing is not null
+          and c2.status = 'submitted'
+          and (c2.business_date, c2.id) < (c.business_date, c.id)
+        order by c2.business_date desc, c2.id desc, l2.id desc
+        limit 1
+    ) prev on true
+    where c.status = 'submitted'
+      and ($1::timestamptz is null
+           or c.business_date >= ($1::timestamptz at time zone 'UTC')::date)
+      and ($2::timestamptz is null
+           or c.business_date <= ($2::timestamptz at time zone 'UTC')::date)
+      and ($3::bigint is null or c.id = $3::bigint)
+),
+derived as (
+    select count_id, business_date, waiter_names, submitted_at, created_by_name, submitted_by_name, line_id, product_id, name, unit, inbound, closing, price_per_unit, opening, correction_count,
+           (opening + inbound - closing)::numeric as sold
+    from line_data
+)
+select count_id,
+       business_date,
+       waiter_names,
+       submitted_at,
+       created_by_name,
+       submitted_by_name,
+       line_id,
+       product_id,
+       name,
+       unit,
+       coalesce(inbound::text, '')::text as inbound,
+       coalesce(closing::text, '')::text as closing,
+       price_per_unit,
+       opening,
+       coalesce(sold::text, '')::text as sold,
+       coalesce((sold * price_per_unit)::text, '')::text as line_sum,
+       coalesce((sum(sold * price_per_unit) over (partition by count_id))::text, '')::text as count_total,
+       correction_count
+from derived
+order by business_date, count_id, lower(name)
+`
+
+type ListSubmittedStockCountsForExportParams struct {
+	FromDate sql.NullTime
+	ToDate   sql.NullTime
+	CountID  sql.NullInt64
+}
+
+type ListSubmittedStockCountsForExportRow struct {
+	CountID         int64
+	BusinessDate    time.Time
+	WaiterNames     string
+	SubmittedAt     sql.NullTime
+	CreatedByName   string
+	SubmittedByName sql.NullString
+	LineID          int64
+	ProductID       int64
+	Name            string
+	Unit            string
+	Inbound         string
+	Closing         string
+	PricePerUnit    string
+	Opening         string
+	Sold            string
+	LineSum         string
+	CountTotal      string
+	CorrectionCount int64
+}
+
+// One row per product per submitted count, with the same derived opening,
+// sold, and line sum as the count page. All bounds are optional; when set they
+// are inclusive. Kept in step with ListStockCountLines.
+func (q *Queries) ListSubmittedStockCountsForExport(ctx context.Context, arg ListSubmittedStockCountsForExportParams) ([]ListSubmittedStockCountsForExportRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSubmittedStockCountsForExport, arg.FromDate, arg.ToDate, arg.CountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSubmittedStockCountsForExportRow
+	for rows.Next() {
+		var i ListSubmittedStockCountsForExportRow
+		if err := rows.Scan(
+			&i.CountID,
+			&i.BusinessDate,
+			&i.WaiterNames,
+			&i.SubmittedAt,
+			&i.CreatedByName,
+			&i.SubmittedByName,
+			&i.LineID,
+			&i.ProductID,
+			&i.Name,
+			&i.Unit,
+			&i.Inbound,
+			&i.Closing,
+			&i.PricePerUnit,
+			&i.Opening,
+			&i.Sold,
+			&i.LineSum,
+			&i.CountTotal,
+			&i.CorrectionCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockStockCount = `-- name: LockStockCount :one
 select status
 from stock_counts
