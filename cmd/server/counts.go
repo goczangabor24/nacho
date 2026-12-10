@@ -66,6 +66,7 @@ type countDetailData struct {
 	LastSubmitted string
 	Products      []countEntryProduct
 	Lines         []db.ListStockCountLinesRow
+	Corrections   []countCorrection
 	Total         string
 	Warnings      bool
 	NeedsConfirm  bool
@@ -304,6 +305,13 @@ func (a *app) countPage(w http.ResponseWriter, r *http.Request) {
 		data.Notice = "Count submitted."
 	}
 
+	switch r.URL.Query().Get("corrected") {
+	case "1":
+		data.Notice = "Count corrected. Later counts use the updated stock."
+	case "none":
+		data.Notice = "No changes were made."
+	}
+
 	a.render(w, http.StatusOK, "count", data)
 }
 
@@ -506,6 +514,11 @@ func (a *app) loadCountDetail(ctx context.Context, count db.GetStockCountRow, se
 	data.Lines = lines
 	data.Warnings = anyNegative(lines)
 	data.Total, err = sumLineSums(lines)
+	if err != nil {
+		return data, err
+	}
+
+	data.Corrections, err = loadCountCorrections(ctx, a.queries, count.ID)
 	if err != nil {
 		return data, err
 	}

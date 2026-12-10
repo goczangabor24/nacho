@@ -8,6 +8,11 @@ select id, username, display_name, role, password_hash, disabled_at
 from users
 where lower(username) = lower(sqlc.arg(username));
 
+-- name: GetUserByID :one
+select id, username, display_name, role, password_hash, disabled_at
+from users
+where id = sqlc.arg(id);
+
 -- name: ListUsers :many
 select id, username, display_name, role, disabled_at, created_at
 from users

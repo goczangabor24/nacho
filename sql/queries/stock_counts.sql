@@ -59,6 +59,51 @@ set business_date = sqlc.arg(business_date),
 where id = sqlc.arg(id)
   and status = 'draft';
 
+-- name: UpdateSubmittedStockCountHeader :exec
+update stock_counts
+set business_date = sqlc.arg(business_date),
+    waiter_names = sqlc.arg(waiter_names),
+    updated_at = now()
+where id = sqlc.arg(id)
+  and status = 'submitted';
+
+-- name: UpdateStockCountLineQuantities :exec
+update stock_count_lines
+set inbound = sqlc.narg(inbound)::numeric,
+    closing = sqlc.narg(closing)::numeric,
+    updated_at = now()
+where count_id = sqlc.arg(count_id)
+  and product_id = sqlc.arg(product_id);
+
+-- name: GetCorrectionNeighbourDates :one
+-- Inclusive bounds: a date equal to an existing count shows up as that bound,
+-- so equality is rejected by the strict comparison in Go.
+select
+    coalesce(max(business_date) filter (where business_date <= sqlc.arg(business_date)::date), '0001-01-01'::date)::date as previous_date,
+    coalesce(min(business_date) filter (where business_date >= sqlc.arg(business_date)::date), '9999-12-31'::date)::date as next_date,
+    count(*) filter (where business_date <= sqlc.arg(business_date)::date) > 0 as has_previous,
+    count(*) filter (where business_date >= sqlc.arg(business_date)::date) > 0 as has_next
+from stock_counts
+where status = 'submitted'
+  and id <> sqlc.arg(count_id);
+
+-- name: InsertStockCountCorrection :one
+insert into stock_count_corrections (count_id, corrected_by, reason, changes)
+values (sqlc.arg(count_id), sqlc.arg(corrected_by), sqlc.narg(reason), sqlc.arg(changes)::jsonb)
+returning id;
+
+-- name: ListStockCountCorrections :many
+select c.id,
+       c.corrected_by,
+       u.display_name as corrected_by_name,
+       c.corrected_at,
+       c.reason,
+       c.changes
+from stock_count_corrections c
+join users u on u.id = c.corrected_by
+where c.count_id = sqlc.arg(count_id)
+order by c.corrected_at desc, c.id desc;
+
 -- name: SubmitStockCount :execrows
 update stock_counts
 set status = 'submitted',

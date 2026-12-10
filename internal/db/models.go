@@ -6,6 +6,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"time"
 )
 
@@ -40,6 +41,15 @@ type StockCount struct {
 	UpdatedAt    time.Time
 	SubmittedBy  sql.NullInt64
 	SubmittedAt  sql.NullTime
+}
+
+type StockCountCorrection struct {
+	ID          int64
+	CountID     int64
+	CorrectedBy int64
+	CorrectedAt time.Time
+	Reason      sql.NullString
+	Changes     json.RawMessage
 }
 
 type StockCountLine struct {

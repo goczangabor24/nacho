@@ -140,5 +140,33 @@
 <p class="total">Total: {{qty .Total}}</p>
 {{end}}
 
+{{if .Corrections}}
+<section class="correction-history">
+  <h2>Correction history</h2>
+  <ul class="correction-list">
+    {{range .Corrections}}
+    <li>
+      <p><strong>{{.CorrectedByName}}</strong> on {{datetime .CorrectedAt}}{{if .Reason}} &mdash; {{.Reason}}{{end}}</p>
+      <ul>
+        {{if .Log.Header}}
+        {{if ne .Log.Header.BusinessDate.Old .Log.Header.BusinessDate.New}}<li>Business date: {{.Log.Header.BusinessDate.Old}} &rarr; {{.Log.Header.BusinessDate.New}}</li>{{end}}
+        {{if ne .Log.Header.WaiterNames.Old .Log.Header.WaiterNames.New}}<li>Waiters: {{.Log.Header.WaiterNames.Old}} &rarr; {{.Log.Header.WaiterNames.New}}</li>{{end}}
+        {{end}}
+        {{range .Log.Lines}}
+        <li>{{.Name}}: inbound {{if .Inbound.Old}}{{.Inbound.Old}}{{else}}blank{{end}} &rarr; {{if .Inbound.New}}{{.Inbound.New}}{{else}}blank{{end}}, closing {{if .Closing.Old}}{{.Closing.Old}}{{else}}blank{{end}} &rarr; {{if .Closing.New}}{{.Closing.New}}{{else}}blank{{end}}</li>
+        {{end}}
+      </ul>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+
+<div class="form-actions">
+  {{if not .IsDraft}}
+  <a class="button-link" href="/counts/{{.Count.ID}}/correct">Correct this count</a>
+  {{end}}
+</div>
+
 <p class="back"><a href="/counts">Back to counts</a></p>
 {{end}}

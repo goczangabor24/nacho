@@ -45,7 +45,7 @@ type homeData struct {
 func loadPages() (map[string]*template.Template, error) {
 	pages := make(map[string]*template.Template, 8)
 
-	for _, name := range []string{"login", "home", "products", "product_form", "product_delete", "counts", "count_new", "count", "unlock"} {
+	for _, name := range []string{"login", "home", "products", "product_form", "product_delete", "counts", "count_new", "count", "count_correct", "unlock"} {
 		t, err := template.New(name).
 			Funcs(template.FuncMap{
 				"qty":      formatQuantity,

@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 )
 
@@ -65,6 +66,43 @@ where count_id = $1
 func (q *Queries) DeleteStockCountLines(ctx context.Context, countID int64) error {
 	_, err := q.db.ExecContext(ctx, deleteStockCountLines, countID)
 	return err
+}
+
+const getCorrectionNeighbourDates = `-- name: GetCorrectionNeighbourDates :one
+select
+    coalesce(max(business_date) filter (where business_date <= $1::date), '0001-01-01'::date)::date as previous_date,
+    coalesce(min(business_date) filter (where business_date >= $1::date), '9999-12-31'::date)::date as next_date,
+    count(*) filter (where business_date <= $1::date) > 0 as has_previous,
+    count(*) filter (where business_date >= $1::date) > 0 as has_next
+from stock_counts
+where status = 'submitted'
+  and id <> $2
+`
+
+type GetCorrectionNeighbourDatesParams struct {
+	BusinessDate time.Time
+	CountID      int64
+}
+
+type GetCorrectionNeighbourDatesRow struct {
+	PreviousDate time.Time
+	NextDate     time.Time
+	HasPrevious  bool
+	HasNext      bool
+}
+
+// Inclusive bounds: a date equal to an existing count shows up as that bound,
+// so equality is rejected by the strict comparison in Go.
+func (q *Queries) GetCorrectionNeighbourDates(ctx context.Context, arg GetCorrectionNeighbourDatesParams) (GetCorrectionNeighbourDatesRow, error) {
+	row := q.db.QueryRowContext(ctx, getCorrectionNeighbourDates, arg.BusinessDate, arg.CountID)
+	var i GetCorrectionNeighbourDatesRow
+	err := row.Scan(
+		&i.PreviousDate,
+		&i.NextDate,
+		&i.HasPrevious,
+		&i.HasNext,
+	)
+	return i, err
 }
 
 const getDraftStockCountByUser = `-- name: GetDraftStockCountByUser :one
@@ -151,6 +189,31 @@ func (q *Queries) GetStockCount(ctx context.Context, id int64) (GetStockCountRow
 	return i, err
 }
 
+const insertStockCountCorrection = `-- name: InsertStockCountCorrection :one
+insert into stock_count_corrections (count_id, corrected_by, reason, changes)
+values ($1, $2, $3, $4::jsonb)
+returning id
+`
+
+type InsertStockCountCorrectionParams struct {
+	CountID     int64
+	CorrectedBy int64
+	Reason      sql.NullString
+	Changes     json.RawMessage
+}
+
+func (q *Queries) InsertStockCountCorrection(ctx context.Context, arg InsertStockCountCorrectionParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertStockCountCorrection,
+		arg.CountID,
+		arg.CorrectedBy,
+		arg.Reason,
+		arg.Changes,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertStockCountLine = `-- name: InsertStockCountLine :exec
 insert into stock_count_lines (count_id, product_id, inbound, closing)
 values ($1, $2, $3::numeric, $4::numeric)
@@ -186,6 +249,58 @@ type InsertUntouchedStockCountLineParams struct {
 func (q *Queries) InsertUntouchedStockCountLine(ctx context.Context, arg InsertUntouchedStockCountLineParams) error {
 	_, err := q.db.ExecContext(ctx, insertUntouchedStockCountLine, arg.CountID, arg.ProductID)
 	return err
+}
+
+const listStockCountCorrections = `-- name: ListStockCountCorrections :many
+select c.id,
+       c.corrected_by,
+       u.display_name as corrected_by_name,
+       c.corrected_at,
+       c.reason,
+       c.changes
+from stock_count_corrections c
+join users u on u.id = c.corrected_by
+where c.count_id = $1
+order by c.corrected_at desc, c.id desc
+`
+
+type ListStockCountCorrectionsRow struct {
+	ID              int64
+	CorrectedBy     int64
+	CorrectedByName string
+	CorrectedAt     time.Time
+	Reason          sql.NullString
+	Changes         json.RawMessage
+}
+
+func (q *Queries) ListStockCountCorrections(ctx context.Context, countID int64) ([]ListStockCountCorrectionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listStockCountCorrections, countID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStockCountCorrectionsRow
+	for rows.Next() {
+		var i ListStockCountCorrectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CorrectedBy,
+			&i.CorrectedByName,
+			&i.CorrectedAt,
+			&i.Reason,
+			&i.Changes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listStockCountEntryProducts = `-- name: ListStockCountEntryProducts :many
@@ -528,5 +643,51 @@ type UpdateStockCountDraftParams struct {
 
 func (q *Queries) UpdateStockCountDraft(ctx context.Context, arg UpdateStockCountDraftParams) error {
 	_, err := q.db.ExecContext(ctx, updateStockCountDraft, arg.BusinessDate, arg.WaiterNames, arg.ID)
+	return err
+}
+
+const updateStockCountLineQuantities = `-- name: UpdateStockCountLineQuantities :exec
+update stock_count_lines
+set inbound = $1::numeric,
+    closing = $2::numeric,
+    updated_at = now()
+where count_id = $3
+  and product_id = $4
+`
+
+type UpdateStockCountLineQuantitiesParams struct {
+	Inbound   sql.NullString
+	Closing   sql.NullString
+	CountID   int64
+	ProductID int64
+}
+
+func (q *Queries) UpdateStockCountLineQuantities(ctx context.Context, arg UpdateStockCountLineQuantitiesParams) error {
+	_, err := q.db.ExecContext(ctx, updateStockCountLineQuantities,
+		arg.Inbound,
+		arg.Closing,
+		arg.CountID,
+		arg.ProductID,
+	)
+	return err
+}
+
+const updateSubmittedStockCountHeader = `-- name: UpdateSubmittedStockCountHeader :exec
+update stock_counts
+set business_date = $1,
+    waiter_names = $2,
+    updated_at = now()
+where id = $3
+  and status = 'submitted'
+`
+
+type UpdateSubmittedStockCountHeaderParams struct {
+	BusinessDate time.Time
+	WaiterNames  string
+	ID           int64
+}
+
+func (q *Queries) UpdateSubmittedStockCountHeader(ctx context.Context, arg UpdateSubmittedStockCountHeaderParams) error {
+	_, err := q.db.ExecContext(ctx, updateSubmittedStockCountHeader, arg.BusinessDate, arg.WaiterNames, arg.ID)
 	return err
 }

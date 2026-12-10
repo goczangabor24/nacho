@@ -306,6 +306,38 @@ button:focus-visible {
   text-align: center;
 }
 
+/* ---------- correction history ---------- */
+
+.correction-history {
+  margin: 32px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.correction-history h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.correction-list,
+.correction-list ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.correction-list > li {
+  margin-bottom: 16px;
+}
+
+.correction-list p {
+  margin: 0 0 6px;
+}
+
+.correction-list li {
+  color: var(--muted);
+  font-size: 14px;
+}
+
 /* ---------- product catalog ---------- */
 
 .card.wide {

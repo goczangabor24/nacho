@@ -90,6 +90,8 @@ func run() error {
 	mux.Handle("POST /counts", authed(app.countCreate))
 	mux.Handle("GET /counts/{id}", authed(app.countPage))
 	mux.Handle("POST /counts/{id}", authed(app.countSave))
+	mux.Handle("GET /counts/{id}/correct", authed(app.countCorrectPage))
+	mux.Handle("POST /counts/{id}/correct", authed(app.countCorrectSubmit))
 	mux.Handle("POST /counts/{id}/discard", authed(app.countDiscard))
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
