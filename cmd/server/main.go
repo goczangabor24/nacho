@@ -93,8 +93,6 @@ func run() error {
 	mux.Handle("GET /counts/{id}/correct", authed(app.countCorrectPage))
 	mux.Handle("POST /counts/{id}/correct", authed(app.countCorrectSubmit))
 	mux.Handle("POST /counts/{id}/discard", authed(app.countDiscard))
-	mux.Handle("GET /counts/export.csv", masterData(app.countsExportCSV))
-	mux.Handle("GET /counts/export.json", masterData(app.countsExportJSON))
 	mux.Handle("GET /counts/{id}/export.csv", masterData(app.countExportCSV))
 	mux.Handle("GET /counts/{id}/export.json", masterData(app.countExportJSON))
 

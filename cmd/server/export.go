@@ -8,7 +8,6 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gaborgoczan/nacho/internal/db"
@@ -65,45 +64,8 @@ type exportCount struct {
 	SubmittedAt     *time.Time         `json:"submitted_at"`
 	Total           string             `json:"total"`
 	CorrectionCount int64              `json:"correction_count"`
-	Corrections     []exportCorrection `json:"corrections,omitempty"`
+	Corrections     []exportCorrection `json:"corrections"`
 	Lines           []exportLine       `json:"lines"`
-}
-
-type exportDocument struct {
-	GeneratedAt time.Time     `json:"generated_at"`
-	Counts      []exportCount `json:"counts"`
-}
-
-func (a *app) countsExportCSV(w http.ResponseWriter, r *http.Request) {
-	a.exportCounts(w, r, exportCSV)
-}
-
-func (a *app) countsExportJSON(w http.ResponseWriter, r *http.Request) {
-	a.exportCounts(w, r, exportJSON)
-}
-
-// exportCounts writes every submitted count, optionally limited by inclusive
-// business-date bounds.
-func (a *app) exportCounts(w http.ResponseWriter, r *http.Request, format string) {
-	from, to, message := parseExportRange(r)
-	if message != "" {
-		http.Error(w, message, http.StatusBadRequest)
-		return
-	}
-
-	rows, err := a.queries.ListSubmittedStockCountsForExport(r.Context(), db.ListSubmittedStockCountsForExportParams{
-		FromDate: from,
-		ToDate:   to,
-	})
-	if err != nil {
-		log.Printf("export: list submitted counts: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
-		return
-	}
-
-	counts := buildExportCounts(rows)
-	filename := "stock-counts" + exportRangeSuffix(from, to)
-	writeExport(w, format, counts, filename)
 }
 
 func (a *app) countExportCSV(w http.ResponseWriter, r *http.Request) {
@@ -114,7 +76,8 @@ func (a *app) countExportJSON(w http.ResponseWriter, r *http.Request) {
 	a.exportCount(w, r, exportJSON)
 }
 
-// exportCount writes one submitted count, including its full correction log.
+// exportCount writes one submitted count. CSV is one row per product; JSON is
+// the count object with its lines and full correction log.
 func (a *app) exportCount(w http.ResponseWriter, r *http.Request, format string) {
 	count, ok := a.stockCountOr404(w, r)
 	if !ok {
@@ -125,20 +88,11 @@ func (a *app) exportCount(w http.ResponseWriter, r *http.Request, format string)
 		return
 	}
 
-	rows, err := a.queries.ListSubmittedStockCountsForExport(r.Context(), db.ListSubmittedStockCountsForExportParams{
-		CountID: sql.NullInt64{Int64: count.ID, Valid: true},
-	})
+	rows, err := a.queries.ListStockCountExportLines(r.Context(), count.ID)
 	if err != nil {
 		log.Printf("export: count %d: %v", count.ID, err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
-	}
-
-	counts := buildExportCounts(rows)
-	if len(counts) == 0 {
-		// A submitted count normally has the full product roster. This keeps an
-		// older, empty count exportable instead of returning an empty file.
-		counts = []exportCount{exportCountFromHeader(count)}
 	}
 
 	corrections, err := loadCountCorrections(r.Context(), a.queries, count.ID)
@@ -147,35 +101,32 @@ func (a *app) exportCount(w http.ResponseWriter, r *http.Request, format string)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
-	counts[0].Corrections = buildExportCorrections(corrections)
 
-	writeExport(w, format, counts, "stock-count-"+count.BusinessDate.Format(businessDateLayout))
+	document := buildExportCount(rows, count)
+	document.Corrections = buildExportCorrections(corrections)
+
+	writeExport(w, format, document, "stock-count-"+count.BusinessDate.Format(businessDateLayout))
 }
 
-// buildExportCounts groups the flat query rows, which arrive ordered by
-// business date and product name, into one object per count.
-func buildExportCounts(rows []db.ListSubmittedStockCountsForExportRow) []exportCount {
-	counts := make([]exportCount, 0)
-	index := make(map[int64]int)
+// buildExportCount takes the count header from the count row and the measured
+// lines from the export query, so the numbers match the count page exactly. A
+// submitted count with no recorded lines stays exportable with an empty table.
+func buildExportCount(rows []db.ListStockCountExportLinesRow, header db.GetStockCountRow) exportCount {
+	count := exportCount{
+		ID:           header.ID,
+		BusinessDate: header.BusinessDate.Format(businessDateLayout),
+		WaiterNames:  header.WaiterNames,
+		EnteredBy:    header.CreatedByName,
+		SubmittedBy:  optionalText(header.SubmittedByName),
+		SubmittedAt:  optionalTime(header.SubmittedAt),
+		Total:        "0",
+		Lines:        make([]exportLine, 0, len(rows)),
+	}
 
 	for _, row := range rows {
-		position, ok := index[row.CountID]
-		if !ok {
-			position = len(counts)
-			index[row.CountID] = position
-			counts = append(counts, exportCount{
-				ID:              row.CountID,
-				BusinessDate:    row.BusinessDate.Format(businessDateLayout),
-				WaiterNames:     row.WaiterNames,
-				EnteredBy:       row.CreatedByName,
-				SubmittedBy:     optionalText(row.SubmittedByName),
-				SubmittedAt:     optionalTime(row.SubmittedAt),
-				Total:           exportTotal(row.CountTotal),
-				CorrectionCount: row.CorrectionCount,
-				Lines:           make([]exportLine, 0),
-			})
-		}
-		line := exportLine{
+		count.Total = exportTotal(row.CountTotal)
+		count.CorrectionCount = row.CorrectionCount
+		count.Lines = append(count.Lines, exportLine{
 			ProductID:    row.ProductID,
 			Product:      row.Name,
 			Unit:         row.Unit,
@@ -185,30 +136,13 @@ func buildExportCounts(rows []db.ListSubmittedStockCountsForExportRow) []exportC
 			Closing:      optionalQuantity(row.Closing),
 			PricePerUnit: formatQuantity(row.PricePerUnit),
 			LineSum:      optionalQuantity(row.LineSum),
-		}
-		counts[position].Lines = append(counts[position].Lines, line)
+		})
 	}
 
-	return counts
-}
-
-func exportCountFromHeader(count db.GetStockCountRow) exportCount {
-	return exportCount{
-		ID:           count.ID,
-		BusinessDate: count.BusinessDate.Format(businessDateLayout),
-		WaiterNames:  count.WaiterNames,
-		EnteredBy:    count.CreatedByName,
-		SubmittedBy:  optionalText(count.SubmittedByName),
-		SubmittedAt:  optionalTime(count.SubmittedAt),
-		Total:        "0",
-		Lines:        make([]exportLine, 0),
-	}
+	return count
 }
 
 func buildExportCorrections(corrections []countCorrection) []exportCorrection {
-	if len(corrections) == 0 {
-		return nil
-	}
 	exported := make([]exportCorrection, 0, len(corrections))
 	for _, correction := range corrections {
 		exported = append(exported, exportCorrection{
@@ -221,47 +155,7 @@ func buildExportCorrections(corrections []countCorrection) []exportCorrection {
 	return exported
 }
 
-func parseExportRange(r *http.Request) (sql.NullTime, sql.NullTime, string) {
-	var from, to sql.NullTime
-
-	fromRaw := strings.TrimSpace(r.URL.Query().Get("from"))
-	if fromRaw != "" {
-		date, err := time.Parse(businessDateLayout, fromRaw)
-		if err != nil {
-			return from, to, "Enter the from date as YYYY-MM-DD."
-		}
-		from = sql.NullTime{Time: date, Valid: true}
-	}
-
-	toRaw := strings.TrimSpace(r.URL.Query().Get("to"))
-	if toRaw != "" {
-		date, err := time.Parse(businessDateLayout, toRaw)
-		if err != nil {
-			return from, to, "Enter the to date as YYYY-MM-DD."
-		}
-		to = sql.NullTime{Time: date, Valid: true}
-	}
-
-	if from.Valid && to.Valid && from.Time.After(to.Time) {
-		return from, to, "The from date must not be later than the to date."
-	}
-	return from, to, ""
-}
-
-func exportRangeSuffix(from, to sql.NullTime) string {
-	switch {
-	case from.Valid && to.Valid:
-		return "-" + from.Time.Format(businessDateLayout) + "-to-" + to.Time.Format(businessDateLayout)
-	case from.Valid:
-		return "-from-" + from.Time.Format(businessDateLayout)
-	case to.Valid:
-		return "-to-" + to.Time.Format(businessDateLayout)
-	default:
-		return ""
-	}
-}
-
-func writeExport(w http.ResponseWriter, format string, counts []exportCount, filename string) {
+func writeExport(w http.ResponseWriter, format string, count exportCount, filename string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename+"."+format))
@@ -269,16 +163,16 @@ func writeExport(w http.ResponseWriter, format string, counts []exportCount, fil
 	switch format {
 	case exportCSV:
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		writeExportCSV(w, counts)
+		writeExportCSV(w, count)
 	case exportJSON:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		writeExportJSON(w, counts)
+		writeExportJSON(w, count)
 	default:
 		http.Error(w, "unsupported export format", http.StatusBadRequest)
 	}
 }
 
-func writeExportCSV(w http.ResponseWriter, counts []exportCount) {
+func writeExportCSV(w http.ResponseWriter, count exportCount) {
 	// A UTF-8 BOM makes Excel open Hungarian names correctly when the file is
 	// double-clicked. Other CSV readers ignore it.
 	if _, err := w.Write([]byte("\xEF\xBB\xBF")); err != nil {
@@ -291,29 +185,27 @@ func writeExportCSV(w http.ResponseWriter, counts []exportCount) {
 		return
 	}
 
-	for _, count := range counts {
-		for _, line := range count.Lines {
-			record := []string{
-				count.BusinessDate,
-				csvText(count.WaiterNames),
-				csvText(count.EnteredBy),
-				csvText(derefText(count.SubmittedBy)),
-				formatExportTime(count.SubmittedAt),
-				csvText(line.Product),
-				line.Unit,
-				line.Opening,
-				derefText(line.Inbound),
-				derefText(line.Sold),
-				derefText(line.Closing),
-				line.PricePerUnit,
-				derefText(line.LineSum),
-				count.Total,
-				strconv.FormatInt(count.CorrectionCount, 10),
-			}
-			if err := writer.Write(record); err != nil {
-				log.Printf("export: write csv row: %v", err)
-				return
-			}
+	for _, line := range count.Lines {
+		record := []string{
+			count.BusinessDate,
+			csvText(count.WaiterNames),
+			csvText(count.EnteredBy),
+			csvText(derefText(count.SubmittedBy)),
+			formatExportTime(count.SubmittedAt),
+			csvText(line.Product),
+			line.Unit,
+			line.Opening,
+			derefText(line.Inbound),
+			derefText(line.Sold),
+			derefText(line.Closing),
+			line.PricePerUnit,
+			derefText(line.LineSum),
+			count.Total,
+			strconv.FormatInt(count.CorrectionCount, 10),
+		}
+		if err := writer.Write(record); err != nil {
+			log.Printf("export: write csv row: %v", err)
+			return
 		}
 	}
 
@@ -323,13 +215,10 @@ func writeExportCSV(w http.ResponseWriter, counts []exportCount) {
 	}
 }
 
-func writeExportJSON(w http.ResponseWriter, counts []exportCount) {
+func writeExportJSON(w http.ResponseWriter, count exportCount) {
 	encoder := json.NewEncoder(w)
 	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(exportDocument{
-		GeneratedAt: time.Now().UTC(),
-		Counts:      counts,
-	}); err != nil {
+	if err := encoder.Encode(count); err != nil {
 		log.Printf("export: write json: %v", err)
 	}
 }

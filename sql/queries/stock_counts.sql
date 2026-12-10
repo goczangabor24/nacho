@@ -220,17 +220,12 @@ select id,
 from derived
 order by lower(name);
 
--- name: ListSubmittedStockCountsForExport :many
--- One row per product per submitted count, with the same derived opening,
--- sold, and line sum as the count page. All bounds are optional; when set they
--- are inclusive. Kept in step with ListStockCountLines.
+-- name: ListStockCountExportLines :many
+-- One row per recorded product of one submitted count, with the same derived
+-- opening, sold, and line sum as the count page. Kept in step with
+-- ListStockCountLines so an export always matches the screen.
 with line_data as (
     select c.id as count_id,
-           c.business_date,
-           c.waiter_names,
-           c.submitted_at,
-           u.display_name as created_by_name,
-           su.display_name as submitted_by_name,
            l.id as line_id,
            l.product_id,
            p.name,
@@ -243,8 +238,6 @@ with line_data as (
             from stock_count_corrections cc
             where cc.count_id = c.id) as correction_count
     from stock_counts c
-    join users u on u.id = c.created_by
-    left join users su on su.id = c.submitted_by
     join stock_count_lines l on l.count_id = c.id
     join products p on p.id = l.product_id
     left join lateral (
@@ -259,11 +252,7 @@ with line_data as (
         limit 1
     ) prev on true
     where c.status = 'submitted'
-      and (sqlc.narg(from_date)::timestamptz is null
-           or c.business_date >= (sqlc.narg(from_date)::timestamptz at time zone 'UTC')::date)
-      and (sqlc.narg(to_date)::timestamptz is null
-           or c.business_date <= (sqlc.narg(to_date)::timestamptz at time zone 'UTC')::date)
-      and (sqlc.narg(count_id)::bigint is null or c.id = sqlc.narg(count_id)::bigint)
+      and c.id = sqlc.arg(count_id)
 ),
 derived as (
     select *,
@@ -271,11 +260,6 @@ derived as (
     from line_data
 )
 select count_id,
-       business_date,
-       waiter_names,
-       submitted_at,
-       created_by_name,
-       submitted_by_name,
        line_id,
        product_id,
        name,
@@ -286,10 +270,10 @@ select count_id,
        opening,
        coalesce(sold::text, '')::text as sold,
        coalesce((sold * price_per_unit)::text, '')::text as line_sum,
-       coalesce((sum(sold * price_per_unit) over (partition by count_id))::text, '')::text as count_total,
+       coalesce((sum(sold * price_per_unit) over ())::text, '')::text as count_total,
        correction_count
 from derived
-order by business_date, count_id, lower(name);
+order by lower(name);
 
 -- name: GetLatestSubmittedStockCountDate :one
 select coalesce(max(business_date), '0001-01-01'::date)::date as latest_business_date,

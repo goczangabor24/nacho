@@ -348,13 +348,6 @@ button:focus-visible {
   margin: 24px 0 0;
 }
 
-.actions-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 12px 0 0;
-}
-
 .button-link {
   display: inline-flex;
   align-items: center;

@@ -25,11 +25,10 @@ var (
 )
 
 type countsData struct {
-	Title     string
-	User      auth.Session
-	Counts    []db.ListStockCountsRow
-	Notice    string
-	CanExport bool
+	Title  string
+	User   auth.Session
+	Counts []db.ListStockCountsRow
+	Notice string
 }
 
 type countNewData struct {
@@ -183,11 +182,10 @@ func (a *app) countsPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.render(w, http.StatusOK, "counts", countsData{
-		Title:     "Stock counts",
-		User:      sess,
-		Counts:    counts,
-		Notice:    notice,
-		CanExport: canManageStockCounts(sess),
+		Title:  "Stock counts",
+		User:   sess,
+		Counts: counts,
+		Notice: notice,
 	})
 }
 
