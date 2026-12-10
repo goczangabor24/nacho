@@ -48,9 +48,11 @@ func loadPages() (map[string]*template.Template, error) {
 	for _, name := range []string{"login", "home", "products", "product_form", "product_delete", "counts", "count_new", "count", "count_correct", "unlock"} {
 		t, err := template.New(name).
 			Funcs(template.FuncMap{
-				"qty":      formatQuantity,
-				"date":     formatDate,
-				"datetime": formatDateTime,
+				"qty":       formatQuantity,
+				"date":      formatDate,
+				"datetime":  formatDateTime,
+				"auditDate": formatAuditDate,
+				"roleName":  roleName,
 			}).
 			ParseFS(templates.FS, "layout.html", name+".html")
 		if err != nil {
@@ -66,14 +68,14 @@ func (a *app) render(w http.ResponseWriter, status int, page string, data any) {
 	t, ok := a.pages[page]
 	if !ok {
 		log.Printf("render: unknown page %q", page)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {
 		log.Printf("render %q: %v", page, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -89,7 +91,7 @@ func (a *app) loginPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.render(w, http.StatusOK, "login", loginData{
-		Title: "Sign in",
+		Title: "Bejelentkezés",
 		Next:  safeNext(r.URL.Query().Get("next")),
 	})
 }
@@ -98,9 +100,9 @@ func (a *app) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if err := r.ParseForm(); err != nil {
 		a.render(w, http.StatusBadRequest, "login", loginData{
-			Title: "Sign in",
+			Title: "Bejelentkezés",
 			Next:  "/",
-			Error: "Could not read that form. Please try again.",
+			Error: "Nem sikerült beolvasni az űrlapot. Próbáld újra.",
 		})
 		return
 	}
@@ -110,15 +112,15 @@ func (a *app) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	next := safeNext(r.PostFormValue("next"))
 
 	data := loginData{
-		Title:    "Sign in",
+		Title:    "Bejelentkezés",
 		Username: username,
 		Next:     next,
-		Error:    "Incorrect username or password.",
+		Error:    "Hibás felhasználónév vagy jelszó.",
 	}
 
 	key := loginKey(r, username)
 	if !a.throttle.Allow(key) {
-		data.Error = "Too many attempts. Try again in a few minutes."
+		data.Error = "Túl sok próbálkozás. Próbáld újra néhány perc múlva."
 		a.render(w, http.StatusTooManyRequests, "login", data)
 		return
 	}
@@ -140,14 +142,14 @@ func (a *app) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		log.Printf("login: look up user: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	if err := auth.ComparePassword(user.PasswordHash, password); err != nil {
 		if !errors.Is(err, auth.ErrInvalidCredentials) {
 			log.Printf("login: compare password for user %d: %v", user.ID, err)
-			http.Error(w, "internal server error", http.StatusInternalServerError)
+			http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 			return
 		}
 		a.throttle.Fail(key)
@@ -164,7 +166,7 @@ func (a *app) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	token, expiresAt, err := a.sessions.Create(r.Context(), user.ID)
 	if err != nil {
 		log.Printf("login: create session: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -205,17 +207,34 @@ func (a *app) home(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("home: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	a.render(w, http.StatusOK, "home", homeData{
-		Title:     "Stock",
+		Title:     "Készlet",
 		User:      sess,
-		Expires:   sess.ExpiresAt.Format("Mon 15:04"),
+		Expires:   formatDateTime(sess.ExpiresAt),
 		CanManage: sess.Role == auth.RoleAdmin || sess.Role == auth.RoleManager,
 		CanAdmin:  sess.Role == auth.RoleAdmin,
 	})
+}
+
+func roleName(role string) string {
+	switch role {
+	case auth.RoleAdmin:
+		return "Admin"
+	case auth.RoleManager:
+		return "Manager"
+	case auth.RoleWaiter:
+		return "Pincér"
+	default:
+		return "Ismeretlen"
+	}
+}
+
+func pageNotFound(w http.ResponseWriter, _ *http.Request) {
+	http.Error(w, "Az oldal nem található.", http.StatusNotFound)
 }
 
 // currentSession is for pages that must know whether someone is already signed

@@ -1,30 +1,29 @@
 {{define "content"}}
 <div class="card-head">
-  <p class="eyebrow">Signed in</p>
+  <p class="eyebrow">Bejelentkezve</p>
   <h1>{{.User.DisplayName}}</h1>
-  <p class="lede">Role: {{.User.Role}} &middot; session valid until {{.Expires}}</p>
+  <p class="lede">Szerepkör: {{roleName .User.Role}} &middot; A munkamenet lejárata: {{.Expires}}</p>
 </div>
 
-<p class="lede">Record a stock count at the end of each 2-day shift. Use the button
-below whenever the tablet changes hands.</p>
+<p class="lede">Minden kétnapos váltás végén rögzíts egy standot. Amikor átadod a tabletet, válaszd a „Felhasználóváltás” gombot.</p>
 
 <p class="actions">
-  <a class="button-link" href="/counts">Stock counts</a>
+  <a class="button-link" href="/counts">Standok</a>
 </p>
 
 {{if .CanManage}}
 <p class="actions">
-  <a class="button-link" href="/products">Manage products</a>
+  <a class="button-link" href="/products">Termékek kezelése</a>
 </p>
 {{end}}
 
 {{if .CanAdmin}}
 <p class="actions">
-  <a class="button-link" href="/admin/unlock">Unlock sign-in</a>
+  <a class="button-link" href="/admin/unlock">Bejelentkezés feloldása</a>
 </p>
 {{end}}
 
 <form method="post" action="/logout">
-  <button type="submit">Switch user</button>
+  <button type="submit">Felhasználóváltás</button>
 </form>
 {{end}}

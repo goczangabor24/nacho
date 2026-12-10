@@ -1,8 +1,8 @@
 {{define "content"}}
 <div class="card-head">
-  <p class="eyebrow">Family account</p>
-  <h1>Welcome back</h1>
-  <p class="lede">Sign in to see what is in stock.</p>
+  <p class="eyebrow">Családi fiók</p>
+  <h1>Üdv újra!</h1>
+  <p class="lede">Jelentkezz be a készlet megtekintéséhez.</p>
 </div>
 
 {{if .Error}}
@@ -13,15 +13,15 @@
   <input type="hidden" name="next" value="{{.Next}}">
 
   <div class="field">
-    <label for="username">Username</label>
+    <label for="username">Felhasználónév</label>
     <input id="username" name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required>
   </div>
 
   <div class="field">
-    <label for="password">Password</label>
+    <label for="password">Jelszó</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
   </div>
 
-  <button type="submit">Sign in</button>
+  <button type="submit">Bejelentkezés</button>
 </form>
 {{end}}

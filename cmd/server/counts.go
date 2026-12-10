@@ -120,10 +120,10 @@ func (e countDateProblem) Error() string {
 
 func countDateMessage(problem countDateProblem) string {
 	if problem.kind == countDateInFuture {
-		return fmt.Sprintf("Business date cannot be later than tomorrow (%s).", formatDate(problem.date))
+		return fmt.Sprintf("Az üzleti nap nem lehet későbbi a holnapi napnál (%s).", formatDate(problem.date))
 	}
 	return fmt.Sprintf(
-		"The most recent submitted count is dated %s. Enter a later business date.",
+		"A legutóbbi beküldött stand dátuma %s. Adj meg későbbi üzleti napot.",
 		formatDate(problem.date),
 	)
 }
@@ -159,7 +159,7 @@ func (a *app) countsPage(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("countsPage: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -169,20 +169,20 @@ func (a *app) countsPage(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		log.Printf("counts: list: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	var notice string
 	switch {
 	case r.URL.Query().Get("saved") == "submitted":
-		notice = "Count submitted."
+		notice = "Stand beküldve."
 	case r.URL.Query().Get("discarded") == "1":
-		notice = "Draft discarded."
+		notice = "Piszkozat törölve."
 	}
 
 	a.render(w, http.StatusOK, "counts", countsData{
-		Title:  "Stock counts",
+		Title:  "Standok",
 		User:   sess,
 		Counts: counts,
 		Notice: notice,
@@ -193,7 +193,7 @@ func (a *app) countNewPage(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("countNewPage: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -205,12 +205,12 @@ func (a *app) countNewPage(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, sql.ErrNoRows):
 	default:
 		log.Printf("counts: find draft: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	a.render(w, http.StatusOK, "count_new", countNewData{
-		Title:        "New count",
+		Title:        "Új stand",
 		User:         sess,
 		BusinessDate: time.Now().Format("2006-01-02"),
 	})
@@ -220,7 +220,7 @@ func (a *app) countCreate(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("countCreate: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -229,15 +229,15 @@ func (a *app) countCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		log.Printf("counts: find draft: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
-	data := countNewData{Title: "New count", User: sess}
+	data := countNewData{Title: "Új stand", User: sess}
 
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if err := r.ParseForm(); err != nil {
-		data.Error = "Could not read that form. Please try again."
+		data.Error = "Nem sikerült beolvasni az űrlapot. Próbáld újra."
 		a.render(w, http.StatusBadRequest, "count_new", data)
 		return
 	}
@@ -267,7 +267,7 @@ func (a *app) countCreate(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		log.Printf("counts: create: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -278,7 +278,7 @@ func (a *app) countPage(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("countPage: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -288,29 +288,29 @@ func (a *app) countPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if count.Status == "draft" && !canEditStockCount(sess, count.CreatedBy) {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		http.Error(w, "Nincs jogosultságod.", http.StatusForbidden)
 		return
 	}
 
 	data, err := a.loadCountDetail(r.Context(), count, sess)
 	if err != nil {
 		log.Printf("counts: load %d: %v", count.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	switch r.URL.Query().Get("saved") {
 	case "draft":
-		data.Notice = "Draft saved."
+		data.Notice = "Piszkozat mentve."
 	case "submitted":
-		data.Notice = "Count submitted."
+		data.Notice = "Stand beküldve."
 	}
 
 	switch r.URL.Query().Get("corrected") {
 	case "1":
-		data.Notice = "Count corrected. Later counts use the updated stock."
+		data.Notice = "Stand javítva. A későbbi standok a frissített készlettel számolnak."
 	case "none":
-		data.Notice = "No changes were made."
+		data.Notice = "Nem történt változás."
 	}
 
 	a.render(w, http.StatusOK, "count", data)
@@ -320,7 +320,7 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("countSave: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -329,17 +329,17 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if count.Status != "draft" {
-		http.Error(w, "This count has already been submitted.", http.StatusConflict)
+		http.Error(w, "Ezt a standot már beküldték.", http.StatusConflict)
 		return
 	}
 	if !canEditStockCount(sess, count.CreatedBy) {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		http.Error(w, "Nincs jogosultságod.", http.StatusForbidden)
 		return
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 	if err := r.ParseForm(); err != nil {
-		a.renderCountFormError(w, r, sess, count, "Could not read that form. Please try again.", nil)
+		a.renderCountFormError(w, r, sess, count, "Nem sikerült beolvasni az űrlapot. Próbáld újra.", nil)
 		return
 	}
 
@@ -358,7 +358,7 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 	products, err := a.queries.ListStockCountEntryProducts(r.Context(), count.ID)
 	if err != nil {
 		log.Printf("counts: entry products %d: %v", count.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -423,7 +423,7 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if errors.Is(err, errCountNotDraft) {
-			http.Error(w, "This count has already been submitted.", http.StatusConflict)
+			http.Error(w, "Ezt a standot már beküldték.", http.StatusConflict)
 			return
 		}
 		var dateProblem countDateProblem
@@ -432,7 +432,7 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		log.Printf("counts: save %d: %v", count.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -445,13 +445,13 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 		updated, err := a.queries.GetStockCount(r.Context(), count.ID)
 		if err != nil {
 			log.Printf("counts: reload %d: %v", count.ID, err)
-			http.Error(w, "internal server error", http.StatusInternalServerError)
+			http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 			return
 		}
 		data, err := a.loadCountDetail(r.Context(), updated, sess)
 		if err != nil {
 			log.Printf("counts: load after save %d: %v", count.ID, err)
-			http.Error(w, "internal server error", http.StatusInternalServerError)
+			http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 			return
 		}
 		data.NeedsConfirm = true
@@ -466,7 +466,7 @@ func (a *app) countDiscard(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("countDiscard: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -475,22 +475,22 @@ func (a *app) countDiscard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if count.Status != "draft" {
-		http.Error(w, "Submitted counts cannot be discarded.", http.StatusConflict)
+		http.Error(w, "Beküldött standot nem lehet törölni.", http.StatusConflict)
 		return
 	}
 	if !canEditStockCount(sess, count.CreatedBy) {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		http.Error(w, "Nincs jogosultságod.", http.StatusForbidden)
 		return
 	}
 
 	rows, err := a.queries.DeleteStockCountDraft(r.Context(), count.ID)
 	if err != nil {
 		log.Printf("counts: discard %d: %v", count.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 	if rows == 0 {
-		http.Error(w, "This count is no longer a draft.", http.StatusConflict)
+		http.Error(w, "Ez a stand már nem piszkozat.", http.StatusConflict)
 		return
 	}
 
@@ -499,7 +499,7 @@ func (a *app) countDiscard(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) loadCountDetail(ctx context.Context, count db.GetStockCountRow, sess auth.Session) (countDetailData, error) {
 	data := countDetailData{
-		Title:        "Stock count",
+		Title:        "Stand",
 		User:         sess,
 		Count:        count,
 		IsDraft:      count.Status == "draft",
@@ -573,12 +573,12 @@ func (a *app) renderCountFormError(w http.ResponseWriter, r *http.Request, sess 
 	data, err := a.loadCountDetail(r.Context(), count, sess)
 	if err != nil {
 		log.Printf("counts: load for error %d: %v", count.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	if message == "" && len(problems) > 0 {
-		message = "Fix the highlighted lines before saving or submitting."
+		message = "A kiemelt sorokat javítsd ki mentés vagy beküldés előtt."
 	}
 	data.Error = message
 	if value := strings.TrimSpace(r.PostFormValue("business_date")); value != "" {
@@ -618,18 +618,18 @@ func (a *app) renderCountFormError(w http.ResponseWriter, r *http.Request, sess 
 func (a *app) stockCountOr404(w http.ResponseWriter, r *http.Request) (db.GetStockCountRow, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		http.NotFound(w, r)
+		pageNotFound(w, r)
 		return db.GetStockCountRow{}, false
 	}
 
 	count, err := a.queries.GetStockCount(r.Context(), id)
 	if errors.Is(err, sql.ErrNoRows) {
-		http.NotFound(w, r)
+		pageNotFound(w, r)
 		return db.GetStockCountRow{}, false
 	}
 	if err != nil {
 		log.Printf("counts: get %d: %v", id, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return db.GetStockCountRow{}, false
 	}
 
@@ -703,17 +703,17 @@ func parseCountHeader(r *http.Request) (countHeader, string) {
 	names := strings.TrimSpace(r.PostFormValue("waiter_names"))
 
 	if dateRaw == "" {
-		return countHeader{}, "Enter a business date."
+		return countHeader{}, "Adj meg üzleti napot."
 	}
 	date, err := time.Parse(businessDateLayout, dateRaw)
 	if err != nil {
-		return countHeader{}, "Enter a valid business date."
+		return countHeader{}, "Adj meg érvényes üzleti napot."
 	}
 	if names == "" {
-		return countHeader{}, "Enter the waiters who worked this period."
+		return countHeader{}, "Add meg, kik dolgoztak ebben a váltásban."
 	}
 	if utf8.RuneCountInString(names) > maxWaiterNamesLen {
-		return countHeader{}, "Waiter names are too long (200 characters maximum)."
+		return countHeader{}, "A pincérek neve túl hosszú (legfeljebb 200 karakter)."
 	}
 
 	return countHeader{BusinessDate: date, WaiterNames: names}, ""
@@ -739,13 +739,13 @@ func parseCountLines(values url.Values, products []db.ListStockCountEntryProduct
 
 		opening, ok := new(big.Rat).SetString(product.Opening)
 		if !ok {
-			fail(fmt.Sprintf("Opening stock for %s is invalid.", product.Name))
+			fail(fmt.Sprintf("A(z) %s nyitókészlete érvénytelen.", product.Name))
 			continue
 		}
 
 		inbound := new(big.Rat)
 		if inboundRaw != "" {
-			parsed, message := parseQuantity(inboundRaw, product.Unit, "Inbound", product.Name, false)
+			parsed, message := parseQuantity(inboundRaw, product.Unit, "beérkezett", product.Name, false)
 			if message != "" {
 				fail(message)
 				continue
@@ -755,7 +755,7 @@ func parseCountLines(values url.Values, products []db.ListStockCountEntryProduct
 
 		var sold, closing *big.Rat
 		if soldRaw != "" {
-			parsed, message := parseQuantity(soldRaw, product.Unit, "Sold", product.Name, true)
+			parsed, message := parseQuantity(soldRaw, product.Unit, "eladott", product.Name, true)
 			if message != "" {
 				fail(message)
 				continue
@@ -763,7 +763,7 @@ func parseCountLines(values url.Values, products []db.ListStockCountEntryProduct
 			sold = parsed
 		}
 		if closingRaw != "" {
-			parsed, message := parseQuantity(closingRaw, product.Unit, "Closing", product.Name, false)
+			parsed, message := parseQuantity(closingRaw, product.Unit, "záró", product.Name, false)
 			if message != "" {
 				fail(message)
 				continue
@@ -789,7 +789,7 @@ func parseCountLines(values url.Values, products []db.ListStockCountEntryProduct
 				problems = append(problems, countLineProblem{
 					ProductID: product.ID,
 					Message: fmt.Sprintf(
-						"%s: %s + %s - %s = %s, but closing is %s.",
+						"%s: %s + %s - %s = %s, de a záró %s.",
 						product.Name,
 						formatRat(opening),
 						formatRat(inbound),
@@ -806,13 +806,13 @@ func parseCountLines(values url.Values, products []db.ListStockCountEntryProduct
 
 		if closing.Sign() < 0 {
 			fail(fmt.Sprintf(
-				"Sold for %s is more than opening plus inbound, so closing would be negative. Enter a smaller sold value or enter closing.",
+				"A(z) %s eladott mennyisége több, mint a nyitó és a beérkezett összege, így a záró negatív lenne. Adj meg kisebb eladott mennyiséget, vagy add meg a zárót.",
 				product.Name,
 			))
 			continue
 		}
 		if closing.Cmp(maxStockQuantity) > 0 {
-			fail(fmt.Sprintf("Closing stock for %s is too large.", product.Name))
+			fail(fmt.Sprintf("A(z) %s zárókészlete túl nagy.", product.Name))
 			continue
 		}
 
@@ -833,7 +833,7 @@ func parseQuantity(value, unit, label, product string, allowNegative bool) (*big
 	}
 	number, ok := new(big.Rat).SetString(value)
 	if !ok {
-		return nil, fmt.Sprintf("%s for %s is not a valid number.", label, product)
+		return nil, fmt.Sprintf("A(z) %s (%s) nem érvényes szám.", label, product)
 	}
 	return number, ""
 }
@@ -844,12 +844,12 @@ func quantityError(value, unit, label, product string, allowNegative bool) strin
 	}
 	if unit == productUnitPiece {
 		if !productPieceStockPattern.MatchString(value) {
-			return fmt.Sprintf("%s for %s must be a whole number.", label, product)
+			return fmt.Sprintf("A(z) %s (%s) csak egész szám lehet.", label, product)
 		}
 		return ""
 	}
 	if !productLiterStockPattern.MatchString(value) {
-		return fmt.Sprintf("%s for %s must be a number with up to 3 decimals.", label, product)
+		return fmt.Sprintf("A(z) %s (%s) legfeljebb 3 tizedesjegyű szám lehet.", label, product)
 	}
 	return ""
 }
@@ -890,10 +890,22 @@ func sumLineSums(lines []db.ListStockCountLinesRow) (string, error) {
 	return formatQuantity(total.FloatString(2)), nil
 }
 
+// Hungarian weekday names; Go's time package only formats English ones.
+var hungarianDays = [7]string{"Vasárnap", "Hétfő", "Kedd", "Szerda", "Csütörtök", "Péntek", "Szombat"}
+
 func formatDate(t time.Time) string {
-	return t.Format("Mon 02 Jan 2006")
+	return t.Format("2006.01.02.") + " " + hungarianDays[t.Weekday()]
 }
 
 func formatDateTime(t time.Time) string {
-	return t.Format("02 Jan 2006 15:04")
+	return t.Format("2006.01.02. 15:04")
+}
+
+// Audit payloads keep their ISO dates; localize them only for the history page.
+func formatAuditDate(raw string) string {
+	date, err := time.Parse(businessDateLayout, raw)
+	if err != nil {
+		return raw
+	}
+	return formatDate(date)
 }

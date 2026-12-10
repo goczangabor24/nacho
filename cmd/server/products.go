@@ -69,31 +69,31 @@ func (a *app) productsPage(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("productsPage: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	products, err := a.queries.ListProducts(r.Context())
 	if err != nil {
 		log.Printf("products: list: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	var notice string
 	switch r.URL.Query().Get("saved") {
 	case "created":
-		notice = "Product created."
+		notice = "Termék létrehozva."
 	case "updated":
-		notice = "Product updated."
+		notice = "Termék módosítva."
 	case "active":
-		notice = "Product status updated."
+		notice = "Termék állapota módosítva."
 	case "deleted":
-		notice = "Product deleted."
+		notice = "Termék törölve."
 	}
 
 	a.render(w, http.StatusOK, "products", productsData{
-		Title:     "Products",
+		Title:     "Termékek",
 		User:      sess,
 		Products:  products,
 		Notice:    notice,
@@ -105,12 +105,12 @@ func (a *app) productNewPage(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("productNewPage: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	a.render(w, http.StatusOK, "product_form", productFormData{
-		Title: "New product",
+		Title: "Új termék",
 		User:  sess,
 		Form: productForm{
 			Unit:         productUnitPiece,
@@ -123,12 +123,12 @@ func (a *app) productCreate(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("productCreate: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	data := productFormData{
-		Title: "New product",
+		Title: "Új termék",
 		User:  sess,
 		Form: productForm{
 			Unit:         productUnitPiece,
@@ -144,12 +144,12 @@ func (a *app) productCreate(w http.ResponseWriter, r *http.Request) {
 	taken, err := a.productNameTaken(r.Context(), form.Name, 0)
 	if err != nil {
 		log.Printf("products: check name: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 	if taken {
 		data.Form = form
-		data.Error = "A product with that name already exists."
+		data.Error = "Már van termék ezzel a névvel."
 		a.render(w, http.StatusBadRequest, "product_form", data)
 		return
 	}
@@ -164,12 +164,12 @@ func (a *app) productCreate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if isUniqueViolation(err) {
 			data.Form = form
-			data.Error = "A product with that name already exists."
+			data.Error = "Már van termék ezzel a névvel."
 			a.render(w, http.StatusBadRequest, "product_form", data)
 			return
 		}
 		log.Printf("products: create: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -180,7 +180,7 @@ func (a *app) productEditPage(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("productEditPage: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -190,7 +190,7 @@ func (a *app) productEditPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.render(w, http.StatusOK, "product_form", productFormData{
-		Title:         "Edit product",
+		Title:         "Termék szerkesztése",
 		User:          sess,
 		IsEdit:        true,
 		ProductID:     product.ID,
@@ -208,7 +208,7 @@ func (a *app) productUpdate(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("productUpdate: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -218,7 +218,7 @@ func (a *app) productUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := productFormData{
-		Title:         "Edit product",
+		Title:         "Termék szerkesztése",
 		User:          sess,
 		IsEdit:        true,
 		ProductID:     product.ID,
@@ -234,15 +234,15 @@ func (a *app) productUpdate(w http.ResponseWriter, r *http.Request) {
 		used, err := a.queries.ProductHasSubmittedStock(r.Context(), product.ID)
 		if err != nil {
 			log.Printf("products: check stock history %d: %v", product.ID, err)
-			http.Error(w, "internal server error", http.StatusInternalServerError)
+			http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 			return
 		}
 		if used {
 			data.Form = form
 			if form.Unit != product.Unit {
-				data.Error = "The unit can no longer be changed because this product has submitted stock counts."
+				data.Error = "A mértékegység nem módosítható, mert a termék már szerepel beküldött standban."
 			} else {
-				data.Error = "Initial stock can no longer be changed because this product has submitted stock counts."
+				data.Error = "A nyitókészlet nem módosítható, mert a termék már szerepel beküldött standban."
 			}
 			a.render(w, http.StatusBadRequest, "product_form", data)
 			return
@@ -252,12 +252,12 @@ func (a *app) productUpdate(w http.ResponseWriter, r *http.Request) {
 	taken, err := a.productNameTaken(r.Context(), form.Name, product.ID)
 	if err != nil {
 		log.Printf("products: check name: %v", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 	if taken {
 		data.Form = form
-		data.Error = "A product with that name already exists."
+		data.Error = "Már van termék ezzel a névvel."
 		a.render(w, http.StatusBadRequest, "product_form", data)
 		return
 	}
@@ -273,12 +273,12 @@ func (a *app) productUpdate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if isUniqueViolation(err) {
 			data.Form = form
-			data.Error = "A product with that name already exists."
+			data.Error = "Már van termék ezzel a névvel."
 			a.render(w, http.StatusBadRequest, "product_form", data)
 			return
 		}
 		log.Printf("products: update %d: %v", product.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -289,7 +289,7 @@ func (a *app) productToggleActive(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("productToggleActive: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -305,7 +305,7 @@ func (a *app) productToggleActive(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		log.Printf("products: toggle %d: %v", product.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -316,7 +316,7 @@ func (a *app) productDeletePage(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("productDeletePage: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -326,7 +326,7 @@ func (a *app) productDeletePage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.render(w, http.StatusOK, "product_delete", productDeleteData{
-		Title:   "Delete product",
+		Title:   "Termék törlése",
 		User:    sess,
 		Product: product,
 	})
@@ -336,7 +336,7 @@ func (a *app) productDelete(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("productDelete: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -349,15 +349,15 @@ func (a *app) productDelete(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if isForeignKeyViolation(err) {
 			a.render(w, http.StatusConflict, "product_delete", productDeleteData{
-				Title:   "Delete product",
+				Title:   "Termék törlése",
 				User:    sess,
 				Product: product,
-				Error:   "This product is used by a stock count and cannot be deleted. Deactivate it instead.",
+				Error:   "A termék szerepel standban, ezért nem törölhető. Helyette deaktiváld.",
 			})
 			return
 		}
 		log.Printf("products: delete %d: %v", product.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -370,7 +370,7 @@ func (a *app) productDelete(w http.ResponseWriter, r *http.Request) {
 func (a *app) readProductForm(w http.ResponseWriter, r *http.Request, data productFormData, storedUnit string, canChangeUnit bool) (productForm, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if err := r.ParseForm(); err != nil {
-		data.Error = "Could not read that form. Please try again."
+		data.Error = "Nem sikerült beolvasni az űrlapot. Próbáld újra."
 		a.render(w, http.StatusBadRequest, "product_form", data)
 		return productForm{}, false
 	}
@@ -384,7 +384,7 @@ func (a *app) readProductForm(w http.ResponseWriter, r *http.Request, data produ
 	if storedUnit != "" && !canChangeUnit {
 		if strings.TrimSpace(form.Unit) != storedUnit {
 			data.Form = form
-			data.Error = "Only an admin can change the unit of measure."
+			data.Error = "A mértékegységet csak admin módosíthatja."
 			a.render(w, http.StatusForbidden, "product_form", data)
 			return productForm{}, false
 		}
@@ -409,23 +409,23 @@ func validateProductForm(form productForm) (productForm, error) {
 	form.InitialStock = normalizeQuantity(form.InitialStock)
 
 	if form.Name == "" {
-		return form, errors.New("Enter a product name.")
+		return form, errors.New("Adj meg terméknevet.")
 	}
 	if utf8.RuneCountInString(form.Name) > maxProductNameLen {
-		return form, errors.New("Product name is too long (80 characters maximum).")
+		return form, errors.New("A terméknév túl hosszú (legfeljebb 80 karakter).")
 	}
 
 	switch form.Unit {
 	case productUnitPiece, productUnitLiter:
 	default:
-		return form, errors.New("Choose a unit: pieces or liters.")
+		return form, errors.New("Válassz mértékegységet: db vagy liter.")
 	}
 
 	if form.PricePerUnit == "" {
-		return form, errors.New("Enter a price per unit.")
+		return form, errors.New("Adj meg egységárat.")
 	}
 	if !productPricePattern.MatchString(form.PricePerUnit) {
-		return form, errors.New("Price must be a whole number, with no decimals.")
+		return form, errors.New("Az egységár egész szám, tizedesjegy nélkül.")
 	}
 
 	if form.InitialStock == "" {
@@ -433,10 +433,10 @@ func validateProductForm(form productForm) (productForm, error) {
 	}
 	if form.Unit == productUnitPiece {
 		if !productPieceStockPattern.MatchString(form.InitialStock) {
-			return form, errors.New("Initial stock for pieces must be a whole number.")
+			return form, errors.New("A darabban mért nyitókészlet egész szám.")
 		}
 	} else if !productLiterStockPattern.MatchString(form.InitialStock) {
-		return form, errors.New("Initial stock for liters must be a number with up to 3 decimals.")
+		return form, errors.New("A literben mért nyitókészlet legfeljebb 3 tizedesjegyű szám.")
 	}
 
 	return form, nil
@@ -488,18 +488,18 @@ func (a *app) productNameTaken(ctx context.Context, name string, exceptID int64)
 func (a *app) productOr404(w http.ResponseWriter, r *http.Request) (db.Product, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		http.NotFound(w, r)
+		pageNotFound(w, r)
 		return db.Product{}, false
 	}
 
 	product, err := a.queries.GetProduct(r.Context(), id)
 	if errors.Is(err, sql.ErrNoRows) {
-		http.NotFound(w, r)
+		pageNotFound(w, r)
 		return db.Product{}, false
 	}
 	if err != nil {
 		log.Printf("products: get %d: %v", id, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return db.Product{}, false
 	}
 

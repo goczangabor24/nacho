@@ -8,6 +8,7 @@
 
 - The application is for a real restaurant operated by the developer's family; waiters will also use it.
 - The main client device will be a **shared tablet at the restaurant**.
+- The employee interface is Hungarian: a stock count is a **stand**, roles are displayed as **Admin / Manager / Pincér**, and business dates use `2026.12.07. Hétfő`. CSV headers and JSON keys remain English.
 - **Every employee needs an individual account**; shared generic employee accounts are not acceptable.
 - Inventory measurements/stock entries must be attributable to the authenticated employee.
 - The application will **not be hosted on-premises**. The intended learning/deployment direction is **Docker and AWS**.

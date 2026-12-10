@@ -111,7 +111,7 @@ func (a *app) countCorrectPage(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("countCorrectPage: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -120,14 +120,14 @@ func (a *app) countCorrectPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if count.Status != "submitted" {
-		http.Error(w, "Only submitted counts can be corrected.", http.StatusConflict)
+		http.Error(w, "Csak beküldött standot lehet javítani.", http.StatusConflict)
 		return
 	}
 
 	data, err := a.loadCorrectionDetail(r.Context(), count, sess)
 	if err != nil {
 		log.Printf("corrections: load %d: %v", count.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -138,7 +138,7 @@ func (a *app) countCorrectSubmit(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
 	if !ok {
 		log.Print("countCorrectSubmit: no session in context; route is missing requireAuth")
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -147,30 +147,30 @@ func (a *app) countCorrectSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if count.Status != "submitted" {
-		http.Error(w, "Only submitted counts can be corrected.", http.StatusConflict)
+		http.Error(w, "Csak beküldött standot lehet javítani.", http.StatusConflict)
 		return
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 	if err := r.ParseForm(); err != nil {
-		a.renderCorrectionError(w, r, count, sess, "Could not read that form. Please try again.", nil)
+		a.renderCorrectionError(w, r, count, sess, "Nem sikerült beolvasni az űrlapot. Próbáld újra.", nil)
 		return
 	}
 
 	throttleKey := "correct:" + strconv.FormatInt(sess.UserID, 10)
 	if !a.throttle.Allow(throttleKey) {
-		a.renderCorrectionError(w, r, count, sess, "Too many incorrect password attempts. Try again in a few minutes.", nil)
+		a.renderCorrectionError(w, r, count, sess, "Túl sok hibás jelszópróbálkozás. Próbáld újra néhány perc múlva.", nil)
 		return
 	}
 
 	if err := verifyCorrectionPassword(r.Context(), a.queries, sess.UserID, r.PostFormValue("password")); err != nil {
 		if errors.Is(err, errInvalidCorrectionPassword) {
 			a.throttle.Fail(throttleKey)
-			a.renderCorrectionError(w, r, count, sess, "Incorrect password.", nil)
+			a.renderCorrectionError(w, r, count, sess, "Hibás jelszó.", nil)
 			return
 		}
 		log.Printf("corrections: verify password for %d: %v", sess.UserID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -186,14 +186,14 @@ func (a *app) countCorrectSubmit(w http.ResponseWriter, r *http.Request) {
 
 	reason := strings.TrimSpace(r.PostFormValue("reason"))
 	if utf8.RuneCountInString(reason) > maxCorrectionReasonLen {
-		a.renderCorrectionError(w, r, count, sess, "Reason is too long (500 characters maximum).", nil)
+		a.renderCorrectionError(w, r, count, sess, "Az indoklás túl hosszú (legfeljebb 500 karakter).", nil)
 		return
 	}
 
 	lines, err := a.queries.ListStockCountLines(r.Context(), count.ID)
 	if err != nil {
 		log.Printf("corrections: lines %d: %v", count.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -222,11 +222,11 @@ func (a *app) countCorrectSubmit(w http.ResponseWriter, r *http.Request) {
 			a.renderCorrectionError(w, r, count, sess, dateProblem.message, nil)
 			return
 		case errors.Is(err, errCountNotSubmitted):
-			http.Error(w, "Only submitted counts can be corrected.", http.StatusConflict)
+			http.Error(w, "Csak beküldött standot lehet javítani.", http.StatusConflict)
 			return
 		default:
 			log.Printf("corrections: apply %d: %v", count.ID, err)
-			http.Error(w, "internal server error", http.StatusInternalServerError)
+			http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 			return
 		}
 	}
@@ -237,7 +237,7 @@ func (a *app) countCorrectSubmit(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) loadCorrectionDetail(ctx context.Context, count db.GetStockCountRow, sess auth.Session) (countCorrectData, error) {
 	data := countCorrectData{
-		Title:           "Correct stock count",
+		Title:           "Stand javítása",
 		User:            sess,
 		Count:           count,
 		CanChangeHeader: canManageStockCounts(sess),
@@ -280,12 +280,12 @@ func (a *app) renderCorrectionError(w http.ResponseWriter, r *http.Request, coun
 	data, err := a.loadCorrectionDetail(r.Context(), count, sess)
 	if err != nil {
 		log.Printf("corrections: load for error %d: %v", count.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	if message == "" && len(problems) > 0 {
-		message = "Fix the highlighted lines before saving the correction."
+		message = "A kiemelt sorokat javítsd ki a javítás mentése előtt."
 	}
 	data.Error = message
 	data.Reason = strings.TrimSpace(r.PostFormValue("reason"))
@@ -491,27 +491,27 @@ func validateCorrectionDate(date time.Time, window db.GetCorrectionNeighbourDate
 	tomorrow := now.AddDate(0, 0, 1)
 	if date.Format(businessDateLayout) > tomorrow.Format(businessDateLayout) {
 		return correctionDateError{message: fmt.Sprintf(
-			"Business date cannot be later than tomorrow (%s).", formatDate(tomorrow),
+			"Az üzleti nap nem lehet későbbi a holnapi napnál (%s).", formatDate(tomorrow),
 		)}
 	}
 	if window.HasPrevious && date.Format(businessDateLayout) <= window.PreviousDate.Format(businessDateLayout) {
 		if sameDate(date, window.PreviousDate) {
 			return correctionDateError{message: fmt.Sprintf(
-				"Another count is already dated %s. Choose a different date.", formatDate(date),
+				"Ezen a napon (%s) már van stand. Válassz másik dátumot.", formatDate(date),
 			)}
 		}
 		return correctionDateError{message: fmt.Sprintf(
-			"A count dated %s already comes before it. Choose a date after that.", formatDate(window.PreviousDate),
+			"Az előző stand dátuma: %s. Válassz ennél későbbi napot.", formatDate(window.PreviousDate),
 		)}
 	}
 	if window.HasNext && date.Format(businessDateLayout) >= window.NextDate.Format(businessDateLayout) {
 		if sameDate(date, window.NextDate) {
 			return correctionDateError{message: fmt.Sprintf(
-				"Another count is already dated %s. Choose a different date.", formatDate(date),
+				"Ezen a napon (%s) már van stand. Válassz másik dátumot.", formatDate(date),
 			)}
 		}
 		return correctionDateError{message: fmt.Sprintf(
-			"A count dated %s already comes after it. Choose a date before that.", formatDate(window.NextDate),
+			"A következő stand dátuma: %s. Válassz ennél korábbi napot.", formatDate(window.NextDate),
 		)}
 	}
 	return nil

@@ -1,9 +1,9 @@
 {{define "cardclass"}}wide{{end}}
 {{define "content"}}
 <div class="card-head">
-  <p class="eyebrow">Master data</p>
-  <h1>Products</h1>
-  <p class="lede">Admins and managers maintain the catalog. Prices apply to future counts.</p>
+  <p class="eyebrow">Törzsadatok</p>
+  <h1>Termékek</h1>
+  <p class="lede">A termékeket az adminok és a managerek kezelik. Az új árak a későbbi standokra vonatkoznak.</p>
 </div>
 
 {{if .Notice}}
@@ -11,7 +11,7 @@
 {{end}}
 
 <p class="actions">
-  <a class="button-link" href="/products/new">New product</a>
+  <a class="button-link" href="/products/new">Új termék</a>
 </p>
 
 {{if .Products}}
@@ -19,30 +19,30 @@
   <table class="data-table">
     <thead>
       <tr>
-        <th scope="col">Name</th>
-        <th scope="col">Unit of measure</th>
-        <th scope="col">Opening stock</th>
-        <th scope="col">Price per unit</th>
-        <th scope="col">Status</th>
-        <th scope="col"><span class="visually-hidden">Actions</span></th>
+        <th scope="col">Név</th>
+        <th scope="col">Mértékegység</th>
+        <th scope="col">Nyitókészlet</th>
+        <th scope="col">Egységár</th>
+        <th scope="col">Állapot</th>
+        <th scope="col"><span class="visually-hidden">Műveletek</span></th>
       </tr>
     </thead>
     <tbody>
       {{range .Products}}
       <tr>
         <td>{{.Name}}</td>
-        <td>{{if eq .Unit "piece"}}Pieces{{else}}Liters{{end}}</td>
+        <td>{{if eq .Unit "piece"}}db{{else}}liter{{end}}</td>
         <td>{{qty .InitialStock}}</td>
         <td>{{.PricePerUnit}}</td>
-        <td>{{if .Active}}Active{{else}}<span class="status-inactive">Inactive</span>{{end}}</td>
+        <td>{{if .Active}}Aktív{{else}}<span class="status-inactive">Inaktív</span>{{end}}</td>
         <td class="actions-cell">
           <div class="row-actions">
-            <a class="row-action" href="/products/{{.ID}}/edit">Edit</a>
+            <a class="row-action" href="/products/{{.ID}}/edit">Szerkesztés</a>
             <form class="inline-form" method="post" action="/products/{{.ID}}/active">
-              <button class="row-action" type="submit">{{if .Active}}Deactivate{{else}}Activate{{end}}</button>
+              <button class="row-action" type="submit">{{if .Active}}Inaktiválás{{else}}Aktiválás{{end}}</button>
             </form>
             {{if $.CanDelete}}
-            <a class="row-action danger" href="/products/{{.ID}}/delete">Delete</a>
+            <a class="row-action danger" href="/products/{{.ID}}/delete">Törlés</a>
             {{end}}
           </div>
         </td>
@@ -52,8 +52,8 @@
   </table>
 </div>
 {{else}}
-<p class="lede">No products yet. Add the first one.</p>
+<p class="lede">Még nincs termék. Add hozzá az elsőt.</p>
 {{end}}
 
-<p class="back"><a href="/">Back</a></p>
+<p class="back"><a href="/">Vissza</a></p>
 {{end}}

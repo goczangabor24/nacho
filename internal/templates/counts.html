@@ -1,9 +1,9 @@
 {{define "cardclass"}}wide{{end}}
 {{define "content"}}
 <div class="card-head">
-  <p class="eyebrow">Stock</p>
-  <h1>Stock counts</h1>
-  <p class="lede">Each submitted count closes one 2-day shift. Opening stock comes from the previous submitted count.</p>
+  <p class="eyebrow">Készlet</p>
+  <h1>Standok</h1>
+  <p class="lede">Egy beküldött stand egy kétnapos váltást zár le. A nyitókészletet az előző beküldött stand adja.</p>
 </div>
 
 {{if .Notice}}
@@ -11,7 +11,7 @@
 {{end}}
 
 <p class="actions">
-  <a class="button-link" href="/counts/new">New count</a>
+  <a class="button-link" href="/counts/new">Új stand</a>
 </p>
 
 {{if .Counts}}
@@ -19,12 +19,12 @@
   <table class="data-table">
     <thead>
       <tr>
-        <th scope="col">Business date</th>
-        <th scope="col">Waiter names</th>
-        <th scope="col">Status</th>
-        <th scope="col">Entered by</th>
-        <th scope="col">Submitted</th>
-        <th scope="col"><span class="visually-hidden">Actions</span></th>
+        <th scope="col">Üzleti nap</th>
+        <th scope="col">Pincérek</th>
+        <th scope="col">Állapot</th>
+        <th scope="col">Rögzítette</th>
+        <th scope="col">Beküldés ideje</th>
+        <th scope="col"><span class="visually-hidden">Műveletek</span></th>
       </tr>
     </thead>
     <tbody>
@@ -32,11 +32,11 @@
       <tr>
         <td>{{date .BusinessDate}}</td>
         <td>{{.WaiterNames}}</td>
-        <td>{{if eq .Status "draft"}}<span class="status-draft">Draft</span>{{else}}Submitted{{end}}</td>
+        <td>{{if eq .Status "draft"}}<span class="status-draft">Piszkozat</span>{{else}}Beküldve{{end}}</td>
         <td>{{.CreatedByName}}</td>
         <td>{{if .SubmittedAt.Valid}}{{datetime .SubmittedAt.Time}}{{else}}&mdash;{{end}}</td>
         <td class="actions-cell">
-          <a class="row-action" href="/counts/{{.ID}}">{{if eq .Status "draft"}}Resume{{else}}View{{end}}</a>
+          <a class="row-action" href="/counts/{{.ID}}">{{if eq .Status "draft"}}Folytatás{{else}}Megnyitás{{end}}</a>
         </td>
       </tr>
       {{end}}
@@ -44,8 +44,8 @@
   </table>
 </div>
 {{else}}
-<p class="lede">No counts yet. Start the first one.</p>
+<p class="lede">Még nincs stand. Kezdd el az elsőt.</p>
 {{end}}
 
-<p class="back"><a href="/">Back</a></p>
+<p class="back"><a href="/">Vissza</a></p>
 {{end}}

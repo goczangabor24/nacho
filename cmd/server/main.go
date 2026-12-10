@@ -56,6 +56,7 @@ func run() error {
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /", pageNotFound)
 
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static.FS)))
 
@@ -101,7 +102,7 @@ func run() error {
 		defer cancel()
 		if err := sqlDB.PingContext(pingCtx); err != nil {
 			log.Printf("healthz: %v", err)
-			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+			http.Error(w, "Az adatbázis nem elérhető.", http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")

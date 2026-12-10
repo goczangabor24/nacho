@@ -84,21 +84,21 @@ func (a *app) exportCount(w http.ResponseWriter, r *http.Request, format string)
 		return
 	}
 	if count.Status != "submitted" {
-		http.Error(w, "Only submitted counts can be exported.", http.StatusConflict)
+		http.Error(w, "Csak beküldött stand exportálható.", http.StatusConflict)
 		return
 	}
 
 	rows, err := a.queries.ListStockCountExportLines(r.Context(), count.ID)
 	if err != nil {
 		log.Printf("export: count %d: %v", count.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
 	corrections, err := loadCountCorrections(r.Context(), a.queries, count.ID)
 	if err != nil {
 		log.Printf("export: corrections %d: %v", count.ID, err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 		return
 	}
 
@@ -168,7 +168,7 @@ func writeExport(w http.ResponseWriter, format string, count exportCount, filena
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		writeExportJSON(w, count)
 	default:
-		http.Error(w, "unsupported export format", http.StatusBadRequest)
+		http.Error(w, "Nem támogatott exportformátum.", http.StatusBadRequest)
 	}
 }
 

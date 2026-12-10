@@ -1,8 +1,8 @@
 {{define "content"}}
 <div class="card-head">
-  <p class="eyebrow">New count</p>
-  <h1>Start a stock count</h1>
-  <p class="lede">Enter the business date and the names of the waiters who worked this 2-day period.</p>
+  <p class="eyebrow">Új stand</p>
+  <h1>Stand indítása</h1>
+  <p class="lede">Add meg az üzleti napot és a kétnapos váltásban dolgozó pincérek nevét.</p>
 </div>
 
 {{if .Error}}
@@ -11,17 +11,17 @@
 
 <form method="post" action="/counts">
   <div class="field">
-    <label for="business_date">Business date</label>
+    <label for="business_date">Üzleti nap</label>
     <input id="business_date" name="business_date" type="date" value="{{.BusinessDate}}" required autofocus>
   </div>
 
   <div class="field">
-    <label for="waiter_names">Waiters who worked</label>
-    <input id="waiter_names" name="waiter_names" value="{{.WaiterNames}}" maxlength="200" autocomplete="off" placeholder="For example: Anna, Gabor" required>
+    <label for="waiter_names">Kik dolgoztak?</label>
+    <input id="waiter_names" name="waiter_names" value="{{.WaiterNames}}" maxlength="200" autocomplete="off" placeholder="Például: Anna, Gábor" required>
   </div>
 
-  <button type="submit">Start count</button>
+  <button type="submit">Stand indítása</button>
 </form>
 
-<p class="back"><a href="/counts">Cancel</a></p>
+<p class="back"><a href="/counts">Mégse</a></p>
 {{end}}

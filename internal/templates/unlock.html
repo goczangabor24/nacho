@@ -1,8 +1,8 @@
 {{define "content"}}
 <div class="card-head">
   <p class="eyebrow">Admin</p>
-  <h1>Unlock sign-in</h1>
-  <p class="lede">Clear a person's failed sign-in count so they can try again immediately instead of waiting for the lockout to expire.</p>
+  <h1>Bejelentkezés feloldása</h1>
+  <p class="lede">Oldd fel a felhasználó zárolását, hogy azonnal újra megpróbálhasson bejelentkezni.</p>
 </div>
 
 {{if .Notice}}
@@ -15,21 +15,21 @@
 
 <form method="post" action="/admin/unlock">
   <div class="field">
-    <label for="username">Username</label>
+    <label for="username">Felhasználónév</label>
     <input id="username" name="username" value="{{.Username}}" maxlength="80" autocomplete="off" autocapitalize="none" spellcheck="false" required autofocus>
   </div>
-  <button type="submit">Unlock</button>
+  <button type="submit">Feloldás</button>
 </form>
 
-<h2>Currently locked out</h2>
+<h2>Zárolt felhasználók</h2>
 
 {{if .Locked}}
 <div class="table-wrap">
   <table class="data-table">
     <thead>
       <tr>
-        <th scope="col">Username</th>
-        <th scope="col"><span class="visually-hidden">Actions</span></th>
+        <th scope="col">Felhasználónév</th>
+        <th scope="col"><span class="visually-hidden">Műveletek</span></th>
       </tr>
     </thead>
     <tbody>
@@ -39,7 +39,7 @@
         <td class="actions-cell">
           <form class="inline-form" method="post" action="/admin/unlock">
             <input type="hidden" name="username" value="{{.}}">
-            <button class="row-action" type="submit">Unlock</button>
+            <button class="row-action" type="submit">Feloldás</button>
           </form>
         </td>
       </tr>
@@ -48,10 +48,10 @@
   </table>
 </div>
 {{else}}
-<p class="lede">Nobody is locked out right now.</p>
+<p class="lede">Jelenleg nincs zárolt felhasználó.</p>
 {{end}}
 
-<p class="hint spaced">Lockouts are kept in this server's memory and reset when it restarts.</p>
+<p class="hint spaced">A szerver a memóriában tárolja a zárolásokat. Újraindításkor minden zárolás megszűnik.</p>
 
-<p class="back"><a href="/">Back</a></p>
+<p class="back"><a href="/">Vissza</a></p>
 {{end}}

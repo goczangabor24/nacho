@@ -54,7 +54,7 @@ func TestUnlockSubmitRequiresUsername(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("want 400, got %d", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "Enter the username to unlock.") {
+	if !strings.Contains(rec.Body.String(), "Add meg a feloldandó felhasználónevet.") {
 		t.Fatalf("missing explanation: %s", rec.Body.String())
 	}
 }

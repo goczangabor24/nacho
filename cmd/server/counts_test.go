@@ -56,10 +56,10 @@ func TestValidateCountBusinessDate(t *testing.T) {
 
 func TestCountDateMessage(t *testing.T) {
 	last := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
-	if got := countDateMessage(countDateProblem{kind: countDateBeforeLast, date: last}); !strings.Contains(got, "Mon 07 Dec 2026") {
+	if got := countDateMessage(countDateProblem{kind: countDateBeforeLast, date: last}); !strings.Contains(got, "2026.12.07. Hétfő") {
 		t.Fatalf("last-date message missing the date: %q", got)
 	}
-	if got := countDateMessage(countDateProblem{kind: countDateInFuture, date: last}); !strings.Contains(got, "later than tomorrow") {
+	if got := countDateMessage(countDateProblem{kind: countDateInFuture, date: last}); !strings.Contains(got, "holnapi napnál") {
 		t.Fatalf("future message is unclear: %q", got)
 	}
 }
@@ -312,7 +312,7 @@ func TestCountTemplateShowsSoldAndSuggestions(t *testing.T) {
 			Inbound:          "2",
 			Sold:             "3",
 			Closing:          "10",
-			LineError:        "Beer: 10 + 2 - 3 = 9, but closing is 10.",
+			LineError:        "Beer: 10 + 2 - 3 = 9, de a záró 10.",
 			SuggestedClosing: "9",
 			SuggestedSold:    "2",
 		}},
@@ -322,7 +322,7 @@ func TestCountTemplateShowsSoldAndSuggestions(t *testing.T) {
 	if !strings.Contains(body, `name="sold_7"`) {
 		t.Fatal("sold input missing from rendered page")
 	}
-	if !strings.Contains(body, "Beer: 10 &#43; 2 - 3 = 9, but closing is 10.") {
+	if !strings.Contains(body, "Beer: 10 &#43; 2 - 3 = 9, de a záró 10.") {
 		t.Fatalf("line error missing from rendered page")
 	}
 	if !strings.Contains(body, `data-fill="closing_7"`) || !strings.Contains(body, `data-fill="sold_7"`) {
@@ -347,7 +347,7 @@ func TestCountTemplateShowsConfirmButton(t *testing.T) {
 	})
 
 	body := rec.Body.String()
-	if !strings.Contains(body, "Submit anyway") {
+	if !strings.Contains(body, "Beküldés így is") {
 		t.Fatalf("confirm button missing from rendered page")
 	}
 	if !strings.Contains(body, "?confirm=1") {
@@ -380,8 +380,8 @@ func TestCountDisplayColumnsMatchInputOrder(t *testing.T) {
 
 	body := rec.Body.String()
 
-	soldHeader := strings.Index(body, ">Sold</th>")
-	closingHeader := strings.Index(body, ">Closing</th>")
+	soldHeader := strings.Index(body, ">Eladott</th>")
+	closingHeader := strings.Index(body, ">Záró</th>")
 	if soldHeader < 0 || closingHeader < 0 || soldHeader > closingHeader {
 		t.Fatalf("headers must read Sold then Closing, got sold=%d closing=%d", soldHeader, closingHeader)
 	}

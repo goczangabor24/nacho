@@ -1,9 +1,9 @@
 {{define "cardclass"}}wide{{end}}
 {{define "content"}}
 <div class="card-head">
-  <p class="eyebrow">Correction</p>
+  <p class="eyebrow">Javítás</p>
   <h1>{{date .Count.BusinessDate}}</h1>
-  <p class="lede">{{.Count.WaiterNames}} &middot; entered by {{.Count.CreatedByName}}{{if .Count.SubmittedAt.Valid}} &middot; submitted {{datetime .Count.SubmittedAt.Time}}{{if .Count.SubmittedByName.Valid}} by {{.Count.SubmittedByName.String}}{{end}}{{end}}</p>
+  <p class="lede">{{.Count.WaiterNames}} &middot; Rögzítette: {{.Count.CreatedByName}}{{if .Count.SubmittedAt.Valid}} &middot; Beküldés ideje: {{datetime .Count.SubmittedAt.Time}}{{if .Count.SubmittedByName.Valid}} · Beküldte: {{.Count.SubmittedByName.String}}{{end}}{{end}}</p>
 </div>
 
 {{if .Error}}
@@ -11,21 +11,21 @@
 {{end}}
 
 {{if .Warnings}}
-<p class="notice warn" role="alert">Some lines have closing stock greater than opening plus inbound. Check the highlighted rows.</p>
+<p class="notice warn" role="alert">Néhány terméknél a zárókészlet nagyobb, mint a nyitókészlet és a beérkezett mennyiség összege. Ellenőrizd a kiemelt sorokat.</p>
 {{end}}
 
-<p class="hint">Correcting a submitted count changes this count and every later count that derives its opening stock from it. Your name, the time, and the old and new values are recorded permanently.</p>
+<p class="hint">A javítás ezt a standot és az erre épülő későbbi standok nyitókészletét is módosítja. A neved, a javítás időpontja, valamint a régi és az új értékek megmaradnak a javítási előzményekben.</p>
 
 <form method="post" action="/counts/{{.Count.ID}}/correct">
   {{if .CanChangeHeader}}
   <div class="field">
-    <label for="business_date">Business date</label>
+    <label for="business_date">Üzleti nap</label>
     <input id="business_date" name="business_date" type="date" value="{{.BusinessDate}}" required>
-    <p class="hint">The date must still fall strictly between the neighbouring counts, and no later than tomorrow.</p>
+    <p class="hint">Az üzleti napnak az előző és a következő stand dátuma közé kell esnie. Legkésőbb a holnapi napot választhatod.</p>
   </div>
 
   <div class="field">
-    <label for="waiter_names">Waiters who worked</label>
+    <label for="waiter_names">Kik dolgoztak?</label>
     <input id="waiter_names" name="waiter_names" value="{{.WaiterNames}}" maxlength="200" autocomplete="off" required>
   </div>
   {{end}}
@@ -34,24 +34,24 @@
     <table class="data-table count-table">
       <thead>
         <tr>
-          <th scope="col">Product</th>
-          <th scope="col">Unit</th>
-          <th scope="col">Opening</th>
-          <th scope="col">Inbound</th>
-          <th scope="col">Sold</th>
-          <th scope="col">Closing</th>
-          <th scope="col">Price</th>
+          <th scope="col">Termék</th>
+          <th scope="col">Egység</th>
+          <th scope="col">Nyitó</th>
+          <th scope="col">Beérkezett</th>
+          <th scope="col">Eladott</th>
+          <th scope="col">Záró</th>
+          <th scope="col">Egységár</th>
         </tr>
       </thead>
       <tbody>
         {{range .Products}}
         <tr{{if .Negative}} class="negative-row"{{else if .LineError}} class="invalid-row"{{end}}>
           <td>{{.Name}}</td>
-          <td>{{if eq .Unit "piece"}}Pieces{{else}}Liters{{end}}</td>
+          <td>{{if eq .Unit "piece"}}db{{else}}liter{{end}}</td>
           <td>{{qty .Opening}}</td>
-          <td><input id="inbound_{{.ID}}" class="table-input" name="inbound_{{.ID}}" value="{{.Inbound}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Inbound for {{.Name}}"></td>
-          <td><input id="sold_{{.ID}}" class="table-input" name="sold_{{.ID}}" value="{{.Sold}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Sold for {{.Name}}"></td>
-          <td><input id="closing_{{.ID}}" class="table-input" name="closing_{{.ID}}" value="{{.Closing}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Closing for {{.Name}}"></td>
+          <td><input id="inbound_{{.ID}}" class="table-input" name="inbound_{{.ID}}" value="{{.Inbound}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Beérkezett – {{.Name}}"></td>
+          <td><input id="sold_{{.ID}}" class="table-input" name="sold_{{.ID}}" value="{{.Sold}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Eladott – {{.Name}}"></td>
+          <td><input id="closing_{{.ID}}" class="table-input" name="closing_{{.ID}}" value="{{.Closing}}" inputmode="{{if eq .Unit "piece"}}numeric{{else}}decimal{{end}}" autocomplete="off" aria-label="Záró – {{.Name}}"></td>
           <td>{{.PricePerUnit}}</td>
         </tr>
         {{if .LineError}}
@@ -60,8 +60,8 @@
             <p class="line-error">{{.LineError}}</p>
             {{if or .SuggestedClosing .SuggestedSold}}
             <div class="suggestions">
-              {{if .SuggestedClosing}}<button type="button" class="suggestion" data-fill="closing_{{.ID}}" data-value="{{.SuggestedClosing}}">Use closing {{qty .SuggestedClosing}}</button>{{end}}
-              {{if .SuggestedSold}}<button type="button" class="suggestion" data-fill="sold_{{.ID}}" data-value="{{.SuggestedSold}}">Use sold {{qty .SuggestedSold}}</button>{{end}}
+              {{if .SuggestedClosing}}<button type="button" class="suggestion" data-fill="closing_{{.ID}}" data-value="{{.SuggestedClosing}}">Javasolt záró: {{qty .SuggestedClosing}}</button>{{end}}
+              {{if .SuggestedSold}}<button type="button" class="suggestion" data-fill="sold_{{.ID}}" data-value="{{.SuggestedSold}}">Javasolt eladott: {{qty .SuggestedSold}}</button>{{end}}
             </div>
             {{end}}
           </td>
@@ -72,21 +72,21 @@
     </table>
   </div>
 
-  <p class="hint">Blank quantities still mean the product was not counted. Both a dot and a comma work as the decimal separator.</p>
+  <p class="hint">Hagyd üresen a mennyiségeket, ha nem számoltad meg a terméket. Tizedesjelként pontot vagy vesszőt is használhatsz.</p>
 
   <div class="field">
-    <label for="reason">Reason (optional)</label>
-    <input id="reason" name="reason" maxlength="500" autocomplete="off" value="{{.Reason}}" placeholder="e.g. miscounted the beer crate">
+    <label for="reason">Indoklás (nem kötelező)</label>
+    <input id="reason" name="reason" maxlength="500" autocomplete="off" value="{{.Reason}}" placeholder="Például: rosszul számoltam meg a söröket a rekeszben">
   </div>
 
   <div class="field">
-    <label for="password">Your password</label>
+    <label for="password">A saját jelszavad</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
-    <p class="hint">Corrections require your own password again, even though you are signed in.</p>
+    <p class="hint">A javítás mentéséhez add meg újra a saját jelszavad.</p>
   </div>
 
   <div class="form-actions">
-    <button type="submit">Save correction</button>
+    <button type="submit">Javítás mentése</button>
   </div>
 </form>
 
@@ -101,5 +101,5 @@
   });
 </script>
 
-<p class="back"><a href="/counts/{{.Count.ID}}">Back to count</a></p>
+<p class="back"><a href="/counts/{{.Count.ID}}">Vissza a standhoz</a></p>
 {{end}}

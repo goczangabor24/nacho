@@ -196,7 +196,7 @@ func TestCountTemplateShowsCorrectionHistory(t *testing.T) {
 	})
 
 	body := rec.Body.String()
-	if !strings.Contains(body, "Correction history") {
+	if !strings.Contains(body, "Javítási előzmények") {
 		t.Fatal("correction history heading missing")
 	}
 	if !strings.Contains(body, "Bela") || !strings.Contains(body, "miscounted") {

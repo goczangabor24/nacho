@@ -120,7 +120,7 @@ func TestRequireAuthTreatsStoreFailureAs500(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("want 500, got %d", rec.Code)
 	}
-	if got := rec.Body.String(); got != "internal server error\n" {
+	if got := rec.Body.String(); got != "Belső szerverhiba\n" {
 		t.Fatalf("body must not leak the store error, got %q", got)
 	}
 }

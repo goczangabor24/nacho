@@ -38,7 +38,7 @@ func TestReadProductFormRejectsManagerUnitChange(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("want 403, got %d", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "Only an admin can change the unit of measure.") {
+	if !strings.Contains(rec.Body.String(), "A mértékegységet csak admin módosíthatja.") {
 		t.Fatalf("missing explanation in body: %s", rec.Body.String())
 	}
 }

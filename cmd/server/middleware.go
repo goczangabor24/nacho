@@ -46,7 +46,7 @@ func requireAuth(sessions SessionLookup, next http.Handler) http.Handler {
 		if err != nil {
 			// A database outage is not a failed login; do not report it as 401.
 			log.Printf("requireAuth: lookup session: %v", err)
-			http.Error(w, "internal server error", http.StatusInternalServerError)
+			http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 			return
 		}
 
@@ -65,7 +65,7 @@ func requireAnyRole(roles []string, next http.Handler) http.Handler {
 		sess, ok := userFromContext(r.Context())
 		if !ok {
 			log.Print("requireAnyRole: no session in context; route is missing requireAuth")
-			http.Error(w, "internal server error", http.StatusInternalServerError)
+			http.Error(w, "Belső szerverhiba", http.StatusInternalServerError)
 			return
 		}
 
@@ -98,7 +98,7 @@ func denyForbidden(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	http.Error(w, "forbidden", http.StatusForbidden)
+	http.Error(w, "Nincs jogosultságod.", http.StatusForbidden)
 }
 
 func isAPI(r *http.Request) bool {

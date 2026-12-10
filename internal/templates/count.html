@@ -91,7 +91,7 @@
 </form>
 
 <script>
-  document.addEventListener("click", function (event) {
+  document.addEventListener("clickf", function (event) {
     var button = event.target.closest("[data-fill]");
     if (!button) return;
     var input = document.getElementById(button.getAttribute("data-fill"));
@@ -114,8 +114,8 @@
         <th scope="col">Unit</th>
         <th scope="col">Opening</th>
         <th scope="col">Inbound</th>
-        <th scope="col">Sold</th>
         <th scope="col">Closing</th>
+        <th scope="col">Sold</th>
         <th scope="col">Price</th>
         <th scope="col">Sum</th>
       </tr>
@@ -127,8 +127,8 @@
         <td>{{if eq .Unit "piece"}}Pieces{{else}}Liters{{end}}</td>
         <td>{{qty .Opening}}</td>
         <td>{{qty .Inbound}}</td>
-        <td>{{qty .Sold}}{{if .Negative}} <span class="warn-label">check</span>{{end}}</td>
         <td>{{qty .Closing}}</td>
+        <td>{{qty .Sold}}{{if .Negative}} <span class="warn-label">check</span>{{end}}</td>
         <td>{{.PricePerUnit}}</td>
         <td>{{qty .LineSum}}</td>
       </tr>
@@ -164,10 +164,6 @@
 
 <div class="form-actions">
   {{if not .IsDraft}}
-  {{if .CanExport}}
-  <a class="button-link" href="/counts/{{.Count.ID}}/export.csv">Export CSV</a>
-  <a class="button-link" href="/counts/{{.Count.ID}}/export.json">Export JSON</a>
-  {{end}}
   <a class="button-link" href="/counts/{{.Count.ID}}/correct">Correct this count</a>
   {{end}}
 </div>

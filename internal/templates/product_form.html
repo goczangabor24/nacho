@@ -1,16 +1,16 @@
 {{define "cardclass"}}wide{{end}}
 {{define "content"}}
 <div class="card-head">
-  <p class="eyebrow">{{if .IsEdit}}Master data{{else}}New product{{end}}</p>
-  <h1>{{if .IsEdit}}Edit product{{else}}New product{{end}}</h1>
+  <p class="eyebrow">{{if .IsEdit}}Törzsadatok{{else}}Új termék{{end}}</p>
+  <h1>{{if .IsEdit}}Termék szerkesztése{{else}}Új termék{{end}}</h1>
   {{if .IsEdit}}
     {{if .CanChangeUnit}}
-    <p class="lede">Changing the unit reinterprets the opening stock and price. Only an admin can do this.</p>
+    <p class="lede">Ha módosítod a mértékegységet, a nyitókészlet és az egységár a megadott új egységre vonatkozik. Ezt csak admin teheti meg.</p>
     {{else}}
-    <p class="lede">Only an admin can change the unit of measure.</p>
+    <p class="lede">A mértékegységet csak admin módosíthatja.</p>
     {{end}}
   {{else}}
-  <p class="lede">Prices apply to future stock counts.</p>
+  <p class="lede">Az új árak a későbbi standokra vonatkoznak.</p>
   {{end}}
 </div>
 
@@ -20,32 +20,32 @@
 
 <form method="post" action="{{if .IsEdit}}/products/{{.ProductID}}{{else}}/products{{end}}">
   <div class="field">
-    <label for="name">Name</label>
+    <label for="name">Név</label>
     <input id="name" name="name" value="{{.Form.Name}}" maxlength="80" autocomplete="off" required autofocus>
   </div>
 
   <div class="field">
-    <label for="unit">Unit</label>
+    <label for="unit">Egység</label>
     <select id="unit" name="unit" {{if and .IsEdit (not .CanChangeUnit)}}disabled{{end}}>
-      <option value="piece" {{if eq .Form.Unit "piece"}}selected{{end}}>Pieces</option>
-      <option value="liter" {{if eq .Form.Unit "liter"}}selected{{end}}>Liters</option>
+      <option value="piece" {{if eq .Form.Unit "piece"}}selected{{end}}>db</option>
+      <option value="liter" {{if eq .Form.Unit "liter"}}selected{{end}}>liter</option>
     </select>
     {{if and .IsEdit (not .CanChangeUnit)}}<input type="hidden" name="unit" value="{{.Form.Unit}}">{{end}}
   </div>
 
   <div class="field">
-    <label for="price">Price per unit</label>
+    <label for="price">Egységár</label>
     <input id="price" name="price_per_unit" value="{{.Form.PricePerUnit}}" inputmode="numeric" autocomplete="off" required>
   </div>
 
   <div class="field">
-    <label for="stock">Initial stock</label>
+    <label for="stock">Nyitókészlet</label>
     <input id="stock" name="initial_stock" value="{{qty .Form.InitialStock}}" inputmode="decimal" autocomplete="off" required>
-    <p class="hint">Both a dot and a comma work as the decimal separator.</p>
+    <p class="hint">Tizedesjelként pontot vagy vesszőt is használhatsz.</p>
   </div>
 
-  <button type="submit">{{if .IsEdit}}Save changes{{else}}Create product{{end}}</button>
+  <button type="submit">{{if .IsEdit}}Módosítások mentése{{else}}Termék létrehozása{{end}}</button>
 </form>
 
-<p class="back"><a href="/products">Cancel</a></p>
+<p class="back"><a href="/products">Mégse</a></p>
 {{end}}
