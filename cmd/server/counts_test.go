@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -10,6 +11,58 @@ import (
 	"github.com/gaborgoczan/nacho/internal/auth"
 	"github.com/gaborgoczan/nacho/internal/db"
 )
+
+func TestValidateCountBusinessDate(t *testing.T) {
+	now := time.Date(2026, 12, 10, 14, 30, 0, 0, time.UTC)
+	last := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	date := func(year int, month time.Month, day int) time.Time {
+		return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	}
+
+	tests := []struct {
+		name      string
+		date      time.Time
+		hasLast   bool
+		wantError string
+	}{
+		{name: "first count today", date: date(2026, 12, 10)},
+		{name: "first count tomorrow", date: date(2026, 12, 11)},
+		{name: "first count day after tomorrow", date: date(2026, 12, 12), wantError: countDateInFuture},
+		{name: "later than last", date: date(2026, 12, 8), hasLast: true},
+		{name: "same as last is a duplicate", date: date(2026, 12, 7), hasLast: true, wantError: countDateBeforeLast},
+		{name: "earlier than last", date: date(2026, 12, 6), hasLast: true, wantError: countDateBeforeLast},
+		{name: "future wins over older chain", date: date(2026, 12, 20), hasLast: true, wantError: countDateInFuture},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateCountBusinessDate(tc.date, last, tc.hasLast, now)
+			if tc.wantError == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			var problem countDateProblem
+			if !errors.As(err, &problem) {
+				t.Fatalf("want countDateProblem, got %v", err)
+			}
+			if problem.kind != tc.wantError {
+				t.Fatalf("want kind %q, got %q", tc.wantError, problem.kind)
+			}
+		})
+	}
+}
+
+func TestCountDateMessage(t *testing.T) {
+	last := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	if got := countDateMessage(countDateProblem{kind: countDateBeforeLast, date: last}); !strings.Contains(got, "Mon 07 Dec 2026") {
+		t.Fatalf("last-date message missing the date: %q", got)
+	}
+	if got := countDateMessage(countDateProblem{kind: countDateInFuture, date: last}); !strings.Contains(got, "later than tomorrow") {
+		t.Fatalf("future message is unclear: %q", got)
+	}
+}
 
 func TestCanEditStockCount(t *testing.T) {
 	creator := auth.Session{UserID: 7, Role: auth.RoleWaiter}

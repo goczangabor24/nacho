@@ -56,20 +56,21 @@ type countEntryProduct struct {
 }
 
 type countDetailData struct {
-	Title        string
-	User         auth.Session
-	Count        db.GetStockCountRow
-	IsDraft      bool
-	CanEdit      bool
-	BusinessDate string
-	WaiterNames  string
-	Products     []countEntryProduct
-	Lines        []db.ListStockCountLinesRow
-	Total        string
-	Warnings     bool
-	NeedsConfirm bool
-	Error        string
-	Notice       string
+	Title         string
+	User          auth.Session
+	Count         db.GetStockCountRow
+	IsDraft       bool
+	CanEdit       bool
+	BusinessDate  string
+	WaiterNames   string
+	LastSubmitted string
+	Products      []countEntryProduct
+	Lines         []db.ListStockCountLinesRow
+	Total         string
+	Warnings      bool
+	NeedsConfirm  bool
+	Error         string
+	Notice        string
 }
 
 type countHeader struct {
@@ -93,6 +94,64 @@ type countLineProblem struct {
 
 // maxStockQuantity is the largest value numeric(12, 3) can hold.
 var maxStockQuantity = big.NewRat(999_999_999_999, 1000)
+
+const businessDateLayout = "2006-01-02"
+
+const (
+	countDateBeforeLast = "before-last"
+	countDateInFuture   = "future"
+)
+
+// countDateProblem is returned when a submitted business date would break the
+// single ordered chain of counts.
+type countDateProblem struct {
+	kind string
+	date time.Time
+}
+
+func (e countDateProblem) Error() string {
+	if e.kind == countDateInFuture {
+		return "business date is later than tomorrow"
+	}
+	return "business date is not later than the last submitted count"
+}
+
+func countDateMessage(problem countDateProblem) string {
+	if problem.kind == countDateInFuture {
+		return fmt.Sprintf("Business date cannot be later than tomorrow (%s).", formatDate(problem.date))
+	}
+	return fmt.Sprintf(
+		"The most recent submitted count is dated %s. Enter a later business date.",
+		formatDate(problem.date),
+	)
+}
+
+// validateCountBusinessDate keeps the submitted chain strictly ordered. Dates
+// compare as civil dates, so the server's timezone does not shift midnight
+// boundaries between the form value and the database value.
+func validateCountBusinessDate(date, latest time.Time, hasLatest bool, now time.Time) error {
+	tomorrow := now.AddDate(0, 0, 1)
+	if date.Format(businessDateLayout) > tomorrow.Format(businessDateLayout) {
+		return countDateProblem{kind: countDateInFuture, date: tomorrow}
+	}
+	if hasLatest && date.Format(businessDateLayout) <= latest.Format(businessDateLayout) {
+		return countDateProblem{kind: countDateBeforeLast, date: latest}
+	}
+	return nil
+}
+
+// enforceCountBusinessDate serializes concurrent submissions, then applies the
+// date rules. Called inside the submission transaction.
+func enforceCountBusinessDate(ctx context.Context, q *db.Queries, date, now time.Time) error {
+	if _, err := q.LockStockCountChain(ctx); err != nil {
+		return err
+	}
+	latest, err := q.GetLatestSubmittedStockCountDate(ctx)
+	if err != nil {
+		return err
+	}
+	return validateCountBusinessDate(date, latest.LatestBusinessDate, latest.HasSubmitted, now)
+}
 
 func (a *app) countsPage(w http.ResponseWriter, r *http.Request) {
 	sess, ok := userFromContext(r.Context())
@@ -299,10 +358,6 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 		a.renderCountFormError(w, r, sess, count, "", problems)
 		return
 	}
-	if action == "submit" && len(lines) == 0 {
-		a.renderCountFormError(w, r, sess, count, "Enter inbound, sold, or closing stock for at least one product before submitting.", nil)
-		return
-	}
 
 	var (
 		needsConfirm bool
@@ -316,6 +371,12 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 		}
 		if status != "draft" {
 			return errCountNotDraft
+		}
+
+		if action == "submit" {
+			if err := enforceCountBusinessDate(r.Context(), q, header.BusinessDate, time.Now()); err != nil {
+				return err
+			}
 		}
 
 		if err := saveCountDraft(r.Context(), q, count.ID, header, lines); err != nil {
@@ -335,7 +396,7 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 
-		if err := q.SnapshotStockCountPrices(r.Context(), count.ID); err != nil {
+		if err := snapshotCountRoster(r.Context(), q, count.ID, products, lines); err != nil {
 			return err
 		}
 		rows, err := q.SubmitStockCount(r.Context(), db.SubmitStockCountParams{
@@ -354,6 +415,11 @@ func (a *app) countSave(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, errCountNotDraft) {
 			http.Error(w, "This count has already been submitted.", http.StatusConflict)
+			return
+		}
+		var dateProblem countDateProblem
+		if errors.As(err, &dateProblem) {
+			a.renderCountFormError(w, r, sess, count, countDateMessage(dateProblem), nil)
 			return
 		}
 		log.Printf("counts: save %d: %v", count.ID, err)
@@ -429,7 +495,7 @@ func (a *app) loadCountDetail(ctx context.Context, count db.GetStockCountRow, se
 		Count:        count,
 		IsDraft:      count.Status == "draft",
 		CanEdit:      count.Status == "draft" && canEditStockCount(sess, count.CreatedBy),
-		BusinessDate: count.BusinessDate.Format("2006-01-02"),
+		BusinessDate: count.BusinessDate.Format(businessDateLayout),
 		WaiterNames:  count.WaiterNames,
 	}
 
@@ -446,6 +512,14 @@ func (a *app) loadCountDetail(ctx context.Context, count db.GetStockCountRow, se
 
 	if !data.IsDraft {
 		return data, nil
+	}
+
+	latest, err := a.queries.GetLatestSubmittedStockCountDate(ctx)
+	if err != nil {
+		return data, err
+	}
+	if latest.HasSubmitted {
+		data.LastSubmitted = formatDate(latest.LatestBusinessDate)
 	}
 
 	products, err := a.queries.ListStockCountEntryProducts(ctx, count.ID)
@@ -592,6 +666,23 @@ func saveCountDraft(ctx context.Context, q *db.Queries, countID int64, header co
 	return nil
 }
 
+// Measured lines were already saved with the draft. Complete the roster only
+// on final submission, using the same eligible products as form validation.
+func snapshotCountRoster(ctx context.Context, q *db.Queries, countID int64, products []db.ListStockCountEntryProductsRow, lines []countLineInput) error {
+	measured := make(map[int64]bool, len(lines))
+	for _, line := range lines {
+		measured[line.ProductID] = true
+	}
+	for _, p := range products {
+		if !measured[p.ID] {
+			if err := q.InsertUntouchedStockCountLine(ctx, db.InsertUntouchedStockCountLineParams{CountID: countID, ProductID: p.ID}); err != nil {
+				return err
+			}
+		}
+	}
+	return q.SnapshotStockCountPrices(ctx, countID)
+}
+
 func parseCountHeader(r *http.Request) (countHeader, string) {
 	dateRaw := strings.TrimSpace(r.PostFormValue("business_date"))
 	names := strings.TrimSpace(r.PostFormValue("waiter_names"))
@@ -599,7 +690,7 @@ func parseCountHeader(r *http.Request) (countHeader, string) {
 	if dateRaw == "" {
 		return countHeader{}, "Enter a business date."
 	}
-	date, err := time.Parse("2006-01-02", dateRaw)
+	date, err := time.Parse(businessDateLayout, dateRaw)
 	if err != nil {
 		return countHeader{}, "Enter a valid business date."
 	}
@@ -772,6 +863,9 @@ func anyNegative(lines []db.ListStockCountLinesRow) bool {
 func sumLineSums(lines []db.ListStockCountLinesRow) (string, error) {
 	total := new(big.Rat)
 	for _, line := range lines {
+		if line.LineSum == "" {
+			continue // Untouched product: no sale was recorded.
+		}
 		value, ok := new(big.Rat).SetString(line.LineSum)
 		if !ok {
 			return "", fmt.Errorf("invalid line sum %q", line.LineSum)

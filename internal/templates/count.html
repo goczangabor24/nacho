@@ -23,6 +23,7 @@
   <div class="field">
     <label for="business_date">Business date</label>
     <input id="business_date" name="business_date" type="date" value="{{.BusinessDate}}" required>
+    {{if .LastSubmitted}}<p class="hint">Last submitted count: {{.LastSubmitted}}. The business date must be later than that and no later than tomorrow.</p>{{end}}
   </div>
 
   <div class="field">
@@ -72,7 +73,7 @@
     </table>
   </div>
 
-  <p class="hint">Leave all three blank to skip a product. Inbound blank counts as 0.
+  <p class="hint">Leave all three blank if you did not count a product. It will still appear in the submitted count, and its stock carries forward. For a counted product, blank inbound counts as 0.
   Opening + inbound - sold = closing: enter sold, closing, or both, and the other value is
   calculated. Both a dot and a comma work as the decimal separator.</p>
 
@@ -104,6 +105,7 @@
 <p class="total">Saved draft total: {{qty .Total}}</p>
 {{end}}
 {{else}}
+<p class="hint">Blank quantities mean the product was not counted. A closing of 0 means it was counted and empty.</p>
 <div class="table-wrap">
   <table class="data-table count-table">
     <thead>

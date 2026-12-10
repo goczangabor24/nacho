@@ -46,8 +46,8 @@ type StockCountLine struct {
 	ID           int64
 	CountID      int64
 	ProductID    int64
-	Inbound      string
-	Closing      string
+	Inbound      sql.NullString
+	Closing      sql.NullString
 	PricePerUnit sql.NullString
 	CreatedAt    time.Time
 	UpdatedAt    time.Time

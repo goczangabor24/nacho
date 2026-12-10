@@ -81,6 +81,25 @@ func (q *Queries) GetDraftStockCountByUser(ctx context.Context, createdBy int64)
 	return id, err
 }
 
+const getLatestSubmittedStockCountDate = `-- name: GetLatestSubmittedStockCountDate :one
+select coalesce(max(business_date), '0001-01-01'::date)::date as latest_business_date,
+       count(*) > 0 as has_submitted
+from stock_counts
+where status = 'submitted'
+`
+
+type GetLatestSubmittedStockCountDateRow struct {
+	LatestBusinessDate time.Time
+	HasSubmitted       bool
+}
+
+func (q *Queries) GetLatestSubmittedStockCountDate(ctx context.Context) (GetLatestSubmittedStockCountDateRow, error) {
+	row := q.db.QueryRowContext(ctx, getLatestSubmittedStockCountDate)
+	var i GetLatestSubmittedStockCountDateRow
+	err := row.Scan(&i.LatestBusinessDate, &i.HasSubmitted)
+	return i, err
+}
+
 const getStockCount = `-- name: GetStockCount :one
 select sc.id,
        sc.business_date,
@@ -134,7 +153,7 @@ func (q *Queries) GetStockCount(ctx context.Context, id int64) (GetStockCountRow
 
 const insertStockCountLine = `-- name: InsertStockCountLine :exec
 insert into stock_count_lines (count_id, product_id, inbound, closing)
-values ($1, $2, $3, $4)
+values ($1, $2, $3::numeric, $4::numeric)
 `
 
 type InsertStockCountLineParams struct {
@@ -154,6 +173,21 @@ func (q *Queries) InsertStockCountLine(ctx context.Context, arg InsertStockCount
 	return err
 }
 
+const insertUntouchedStockCountLine = `-- name: InsertUntouchedStockCountLine :exec
+insert into stock_count_lines (count_id, product_id)
+values ($1, $2)
+`
+
+type InsertUntouchedStockCountLineParams struct {
+	CountID   int64
+	ProductID int64
+}
+
+func (q *Queries) InsertUntouchedStockCountLine(ctx context.Context, arg InsertUntouchedStockCountLineParams) error {
+	_, err := q.db.ExecContext(ctx, insertUntouchedStockCountLine, arg.CountID, arg.ProductID)
+	return err
+}
+
 const listStockCountEntryProducts = `-- name: ListStockCountEntryProducts :many
 select p.id,
        p.name,
@@ -167,8 +201,9 @@ left join lateral (
     from stock_count_lines l
     join stock_counts c on c.id = l.count_id
     where l.product_id = p.id
+      and l.closing is not null
       and c.status = 'submitted'
-    order by c.submitted_at desc, c.id desc, l.id desc
+    order by c.business_date desc, c.id desc, l.id desc
     limit 1
 ) prev on true
 where p.active
@@ -239,12 +274,13 @@ with line_data as (
         from stock_count_lines l2
         join stock_counts c2 on c2.id = l2.count_id
         where l2.product_id = l.product_id
+          and l2.closing is not null
           and c2.status = 'submitted'
           and (
               c.submitted_at is null
-              or (c2.submitted_at, c2.id) < (c.submitted_at, c.id)
+              or (c2.business_date, c2.id) < (c.business_date, c.id)
           )
-        order by c2.submitted_at desc, c2.id desc, l2.id desc
+        order by c2.business_date desc, c2.id desc, l2.id desc
         limit 1
     ) prev on true
     where l.count_id = $1
@@ -258,14 +294,14 @@ select id,
        product_id,
        name,
        unit,
-       inbound,
-       closing,
+       coalesce(inbound::text, '')::text as inbound,
+       coalesce(closing::text, '')::text as closing,
        price_per_unit,
        price_frozen,
        opening,
-       sold,
-       (sold * price_per_unit)::numeric as line_sum,
-       (sold < 0)::boolean as negative
+       coalesce(sold::text, '')::text as sold,
+       coalesce((sold * price_per_unit)::text, '')::text as line_sum,
+       coalesce(sold < 0, false)::boolean as negative
 from derived
 order by lower(name)
 `
@@ -405,6 +441,20 @@ func (q *Queries) LockStockCount(ctx context.Context, id int64) (string, error) 
 	var status string
 	err := row.Scan(&status)
 	return status, err
+}
+
+const lockStockCountChain = `-- name: LockStockCountChain :one
+select 1
+from (select pg_advisory_xact_lock(hashtext('nacho.stock_counts.chain'))) as lock
+`
+
+// Serializes business-date checks so two waiters cannot submit an inverted
+// order at the same time. The lock is released when the transaction ends.
+func (q *Queries) LockStockCountChain(ctx context.Context) (int32, error) {
+	row := q.db.QueryRowContext(ctx, lockStockCountChain)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const productHasSubmittedStock = `-- name: ProductHasSubmittedStock :one
