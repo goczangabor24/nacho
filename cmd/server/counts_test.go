@@ -354,3 +354,51 @@ func TestCountTemplateShowsConfirmButton(t *testing.T) {
 		t.Fatalf("confirm button must override the form action")
 	}
 }
+
+// The submitted view must read Opening, Inbound, Sold, Closing, like the entry
+// form. A swapped header or cell silently attributes one value to the other.
+func TestCountDisplayColumnsMatchInputOrder(t *testing.T) {
+	a := newTestApp(t)
+
+	rec := httptest.NewRecorder()
+	a.render(rec, 200, "count", countDetailData{
+		Title: "Stock count",
+		Count: db.GetStockCountRow{ID: 42, BusinessDate: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), WaiterNames: "Anna"},
+		Lines: []db.ListStockCountLinesRow{{
+			ProductID:    7,
+			Name:         "Beer",
+			Unit:         productUnitPiece,
+			Opening:      "40",
+			Inbound:      "1",
+			Sold:         "3",
+			Closing:      "38",
+			PricePerUnit: "10",
+			LineSum:      "30",
+		}},
+		Total: "30",
+	})
+
+	body := rec.Body.String()
+
+	soldHeader := strings.Index(body, ">Sold</th>")
+	closingHeader := strings.Index(body, ">Closing</th>")
+	if soldHeader < 0 || closingHeader < 0 || soldHeader > closingHeader {
+		t.Fatalf("headers must read Sold then Closing, got sold=%d closing=%d", soldHeader, closingHeader)
+	}
+
+	rowStart := strings.Index(body, "<td>Beer</td>")
+	if rowStart < 0 {
+		t.Fatal("product row missing from rendered page")
+	}
+	rowEnd := strings.Index(body[rowStart:], "</tr>")
+	if rowEnd < 0 {
+		t.Fatal("product row is not closed")
+	}
+	row := body[rowStart : rowStart+rowEnd]
+
+	soldCell := strings.Index(row, "<td>3</td>")
+	closingCell := strings.Index(row, "<td>38</td>")
+	if soldCell < 0 || closingCell < 0 || soldCell > closingCell {
+		t.Fatalf("cells must read Sold then Closing, got sold=%d closing=%d in %q", soldCell, closingCell, row)
+	}
+}
